@@ -15,6 +15,7 @@ export const MATIERES = {
   simili: { nom: 'Simili cuir', aiguille: 'cuir 90 ou 100', point: '3,5 à 4 mm', conseil: 'Pinces plutôt qu’épingles : les trous restent. Pas de fer direct.', surfiler: false },
   lainage: { nom: 'Lainage', aiguille: 'universelle 90', point: '3 mm', conseil: 'Décatir à la vapeur, repasser avec une pattemouille.', surfiler: true },
   flanelle: { nom: 'Flanelle', aiguille: 'universelle 80', point: '2,5 mm', conseil: 'Laver avant de couper, elle rétrécit.', surfiler: true },
+  minky: { nom: 'Minky, peluche', aiguille: 'jersey 90', point: '3 mm, double entraînement', conseil: 'Couper à l’envers, poil vers le bas, sans entamer le poil. Beaucoup d’épingles : il glisse. Jamais de fer.', surfiler: false },
   tweed: { nom: 'Tweed', aiguille: 'universelle 90 ou 100', point: '3 mm', conseil: 'Tissage lâche : surfiler aussitôt coupé, thermocoller les pièces qui portent.', surfiler: true },
   jersey: { nom: 'Jersey', aiguille: 'jersey 80', point: 'zigzag étroit ou point extensible', conseil: 'Ne pas tirer en piquant. Ne s’effiloche pas.', surfiler: false },
   molleton: { nom: 'Molleton', aiguille: 'jersey 90', point: 'point extensible', conseil: 'Laver avant de couper. Ne pas tirer en piquant.', surfiler: false },

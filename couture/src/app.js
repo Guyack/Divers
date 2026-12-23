@@ -11,7 +11,7 @@ import { brancherClaude, creerDepot } from './depot.js';
 import { monterOutils } from './page-outils.js';
 import { monterCarnet } from './page-carnet.js';
 import { $, confirmer, enregistrer, esc } from './ecran.js';
-import { mesurerPhoto, oublierPhoto, photo, prendrePhoto, retrouverPhoto } from './photo.js';
+import { changerSorte, mesurerPhoto, oublierPhoto, photo, prendrePhoto, retrouverPhoto } from './photo.js';
 import { RETOUCHES, ZONES, actives, croquis, nettoyerRetouches } from './retouches.js';
 import { creerVue } from './vue3d.js';
 
@@ -94,7 +94,7 @@ let echAttente, echVu = '';
 function echantillons() {
   clearTimeout(echAttente);
   echAttente = setTimeout(() => {
-    const o = { tissu: etat.tissu, motif: etat.motif, couleur: etat.couleur, couleur2: etat.couleur2, echelle: +etat.echelle }, cle = JSON.stringify(o) + photo?.moyenne + photo?.cm +  $('r-tissu').hidden;
+    const o = { tissu: etat.tissu, motif: etat.motif, couleur: etat.couleur, couleur2: etat.couleur2, echelle: +etat.echelle }, cle = JSON.stringify(o) + photo?.moyenne + photo?.cm + photo?.imprime +  $('r-tissu').hidden;
     if (cle === echVu) return;
     echVu = cle;
     $('pastille').style.backgroundImage = `url(${echantillon(o, 40, 6)})`;
@@ -135,6 +135,8 @@ function afficher() {
   presser('[data-genre]', (b) => b.dataset.genre === etat.genre);
   presser('[data-jambe]', (b) => JAMBES[etat.vetement]?.[b.dataset.jambe] === etat.largeurBas);
   $('photo-tissu').hidden = etat.motif !== 'photo';
+  presser('[data-sorte]', (b) => !!photo && photo.imprime === (b.dataset.sorte === 'imprime'));
+  $('a-sorte').textContent = photo?.imprime ? 'Le motif est gardé et son raccord retrouvé. Il faut un tissu bien à plat.' : 'Les plis, les ombres et le fond de la photo sont effacés.';
   if (photo && document.activeElement !== $('photo-cm')) $('photo-cm').value = photo.cm;
   $('libre').value = etat[cible];
   $('n-couleur').textContent = Object.keys(COULEURS).find((n) => COULEURS[n] === etat[cible].toLowerCase())?.replace(/^/, '(').replace(/$/, ')') ?? '';
@@ -210,7 +212,7 @@ const dessins = {
   },
 };
 
-function habiller() { vue?.habiller({ ...Object.fromEntries(Object.keys(ETOFFE).map((k) => [k, etat[k]])), tissu: etat.tissu, matiere: TISSUS[etat.tissu], motif: etat.motif, echelle: +etat.echelle, contraste: contrastes() }); reveil = true; }
+function habiller() { vue?.habiller({ ...Object.fromEntries(Object.keys(ETOFFE).map((k) => [k, etat[k]])), tissu: etat.tissu, matiere: TISSUS[etat.tissu], motif: etat.motif, echelle: +etat.echelle, contraste: contrastes(), reflet: photo?.reflet }); reveil = true; }
 
 function coudre3d() {
   sim = creerSimulation(maille, corps, TISSUS[etat.tissu]);
@@ -309,6 +311,7 @@ form.addEventListener('click', (e) => {
   else if (motif === 'photo') recolorer({ motif, couleur: photo.moyenne });
   else if (motif) { if (motif !== 'uni' && etat.motif === 'uni') cible = 'couleur2'; recolorer({ motif }); }
   if (echelle) recolorer({ echelle });
+  if (b.dataset.sorte && photo) { const oui = b.dataset.sorte === 'imprime'; if (oui !== photo.imprime) { direPhoto(changerSorte(oui)); recolorer({ couleur: photo.moyenne }); } }
   if (b.id === 'photo-retirer' && confirmer(b)) { oublierPhoto(); direPhoto(true); recolorer({ motif: 'uni' }); document.querySelector('[data-motif="photo"]').focus({ preventScroll: true }); }
   if (teinte) recolorer(teindre(teinte));
   if (b.dataset.cible) { cible = b.dataset.cible; afficher(); document.querySelector(`[data-cible="${cible}"]`)?.focus(); }

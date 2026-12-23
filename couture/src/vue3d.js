@@ -2,7 +2,7 @@
 import * as T from '../vendor/three.js';
 
 import { clarte, melange, tuile } from './tissus.js';
-import { etoffer, feuilleDetails, reliefFil, studio } from './etoffe.js';
+import { duvet, etoffer, feuilleDetails, reliefFil, studio } from './etoffe.js';
 import { adoucir, affiner, completer, creuser, lisser, normales, porter } from './surface.js';
 
 export function creerVue(conteneur) {
@@ -51,7 +51,7 @@ export function creerVue(conteneur) {
     for (let i = 0; i < u.count; i++) u.setXY(i, 0.5 + q.getX(i) / 1.5, 0.5 + q.getZ(i) / 1.5);
     mBouton.map = new T.CanvasTexture(c); mBouton.map.colorSpace = T.SRGBColorSpace;
   }
-  let rapportes = null, boutons = null;
+  let rapportes = null, boutons = null, poils = [], poil = 0;
   let jupe = null, data = null, eclate = 0, cible = 0, hauteurSol = -110;
 
   const NV = 9;
@@ -161,6 +161,13 @@ export function creerVue(conteneur) {
     return { lieu: f.lieu, zCol };
   }
 
+  /** Couches de duvet, seulement pour une matière à poil. */
+  function velouter() {
+    for (const o of poils) { scene.remove(o); o.dispose(); }
+    poils = poil && !tendu ? [jupe, rapportes, col].filter((o) => o.visible).map((o) => { const d = duvet(o); d.porteur = o; return d; }) : [];
+    if (poils.length) scene.add(...poils);
+  }
+
   function poserJupe(maille, patron) {
     if (jupe) { scene.remove(jupe, rapportes, boutons, col); for (const o of [jupe, rapportes, col]) o.geometry.dispose(); boutons.dispose(); }
     const s = affiner(maille), n = s.n, uv = new Float32Array(2 * n), ici = new Float32Array(2 * n), det = new Float32Array(2 * n), plat = new Float32Array(3 * s.nb);
@@ -228,6 +235,7 @@ export function creerVue(conteneur) {
     for (const a of maille.ajouts) rapportes.geometry.addGroup(a.debut, a.nombre, lequel(a.id));
     col.material = etoffes[lequel('col')];
     jupe.material = tendu ? mTension : etoffes;
+    velouter();
   }
 
   /** Rabat le col : chaque fil descend du pied de col et s'écarte juste assez pour rester par-dessus la chemise. */
@@ -296,7 +304,7 @@ export function creerVue(conteneur) {
       for (let i = s.n1; i < s.n; i++) for (let c = 0; c < 3; c++) C[3 * i + c] = C[3 * s.sources[Math.floor((i - s.n1) / 3)] + c];
       g.attributes.color.needsUpdate = true;
     }
-    if (maille.tombant) { rabattre(x, e); col.visible = e < 0.5; }
+    if (maille.tombant) { rabattre(x, e); col.visible = e < 0.5; for (const o of poils) o.visible = o.porteur.visible; }
     const p = [0, 0, 0], q = [0, 0, 0];
     if (lies.length) {
       const RP = rapportes.geometry.attributes.position, RN = rapportes.geometry.attributes.normal, dessus = 0.12 + epais;
@@ -326,14 +334,15 @@ export function creerVue(conteneur) {
         const t = new T.CanvasTexture(toile);
         t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1 / cm[0], 1 / cm[1]); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
         mat.map = t; mat.roughness = m.rugueux; mat.sheen = m.brillant; mat.sheenRoughness = 0.45;
-        mat.sheenColor.set(melange(c, '#ffffff', 0.35));
+        mat.sheenColor.set(o.reflet && motif === 'photo' ? melange(o.reflet, '#ffffff', 0.15) : melange(c, '#ffffff', 0.35));
+        r.uPoil.value = m.poil ?? 0; r.uReflet.value.copy(mat.sheenColor);
         mat.transparent = !!m.opacite; mat.opacity = m.opacite ?? 1; mat.needsUpdate = true;
         r.tFil.value.dispose(); r.tFil.value = reliefFil(grain, (cm[0] + cm[1]) / 2, 0.012); r.cmFil.value.set(...cm); r.uFil.value = m.relief; r.uFroisse.value = m.froisse;
         r.uPique.value.set(m.fil ?? melange(c, clarte(c) < 0.25 ? '#ffffff' : '#000000', 0.18));
       });
       mBouton.color.set(o.couleurBouton);
       const avant = [epais, filVisible];
-      epais = m.epais; filVisible = !!m.fil;
+      epais = m.epais; filVisible = !!m.fil; poil = m.poil ?? 0;
       if (jupe && avant[1] !== filVisible) detailler(data.maille, data.patron);
       if (jupe && avant[0] !== epais && data.dernier) actualiser(...data.dernier);
       contrastes = new Set(o.contraste);

@@ -100,9 +100,11 @@
         <legend>Imprimé</legend>
         <div class="etoffes" id="motifs"></div>
         <div id="photo-tissu" hidden>
+          <div class="choix"><button type="button" data-sorte="uni">Uni ou texturé</button><button type="button" data-sorte="imprime">Imprimé</button></div>
+          <p class="aide" id="a-sorte"></p>
           <label class="ligne" for="photo-cm">Largeur photographiée (cm)<input type="number" inputmode="decimal" id="photo-cm" min="2" max="200" step="any"></label>
           <div class="choix"><button type="button" id="photo-changer">Changer</button><button type="button" id="photo-retirer">Retirer</button></div>
-          <p class="aide">Photographiez le tissu à plat, droit-fil vers le haut, sans ombre portée. L'application garde le carré du milieu.</p>
+          <p class="aide">La photo donne la couleur et le grain. Le tombé, le brillant et le poil viennent de la matière : choisissez la plus proche en haut de ce volet.</p>
         </div>
         <input type="file" id="photo-fichier" accept="image/*" hidden>
         <p class="aide" id="msg-photo" role="status" hidden></p>

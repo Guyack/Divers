@@ -2,7 +2,7 @@
 
 Un atelier numérique :
 
-- **Modèle** : pour femme et pour homme, sur mesure : jupe, robe, robe trapèze, haut à basque, top droit, chemise, t-shirt, gilet, pantalon, short. Au choix : cinq sortes de manches, cinq encolures, cols claudine, chemise ou officier, bas froncé, volant, devant boutonné, poches, doublure. Seize matières, une palette de couleurs, neuf imprimés à trois échelles, et la photo de son propre tissu, des parties contrastées (col, poignets, poches, ceinture…) avec leur propre plan de coupe. Avec essayage 3D, patron PDF à l'échelle 1, plan de coupe, fournitures et étapes de montage.
+- **Modèle** : pour femme et pour homme, sur mesure : jupe, robe, robe trapèze, haut à basque, top droit, chemise, t-shirt, gilet, pantalon, short. Au choix : cinq sortes de manches, cinq encolures, cols claudine, chemise ou officier, bas froncé, volant, devant boutonné, poches, doublure. Dix-sept matières, une palette de couleurs, neuf imprimés à trois échelles, et la photo de son propre tissu, des parties contrastées (col, poignets, poches, ceinture…) avec leur propre plan de coupe. Avec essayage 3D, patron PDF à l'échelle 1, plan de coupe, fournitures et étapes de montage.
 - **Retouches** (volet du modèle) : on coche ce qu'on voit sur la toile, on indique les centimètres épinglés, le patron se corrige et montre le tracé d'avant. Vingt et un défauts, des épaules à la fourche ; les retouches se gardent avec les mesures de la personne.
 - **Outils** : jupe cercle, plis, fronces, boutonnières, biais, retrait, conversions, aiguilles et points, équivalences de tailles.
 - **Carnet** : projets, mesures par personne, stock de tissus, courses, avec export et import.
@@ -35,7 +35,7 @@ Tests (Node 22 ou plus) : `npm test`
 | `src/maillage.js` | Triangulation des pièces et coutures virtuelles |
 | `src/simulation.js` | Tombé du tissu, d'abord en gros, puis sur une maille quatre fois plus fine |
 | `src/tissus.js` | Matières, imprimés, couleurs |
-| `src/photo.js` | Photo d'un vrai tissu : éclairage égalisé, raccord trouvé, tuile sans couture |
+| `src/photo.js` | Photo d'un vrai tissu : imprimé raccordé, ou tissu uni dont on garde la couleur et le grain sans les plis ni les ombres |
 | `src/vue3d.js` | Affichage 3D |
 | `src/surface.js` | Surface affichée : plis lissés, épaisseur aux bords |
 | `src/etoffe.js` | Aspect du tissu : grain, froissage, coutures creusées, piqûres, lumière de studio |
@@ -55,6 +55,7 @@ Tests (Node 22 ou plus) : `npm test`
 - La 3D montre longueur, volume et aisance ; elle ne garantit pas le bien-aller.
 - Le tissu se heurte à lui-même, mais de façon approchée : un pli très serré peut encore se traverser par endroits.
 - Sur un appareil lent, la 3D garde la maille simple, avec moins de petits plis.
+- La photo donne la couleur et le grain, pas la matière : tombé, brillant et poil viennent de la matière choisie. Un imprimé doit être photographié bien à plat.
 - La photo de tissu reste sur l'appareil (une seule à la fois) ; un projet ouvert ailleurs reprend un tissu uni.
 - Les faux plis fins sont un effet d'aspect ; seuls les grands plis viennent du calcul du tombé.
 - Les matières sont réglées à l'œil, pas mesurées sur de vrais tissus.

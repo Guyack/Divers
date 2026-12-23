@@ -1,5 +1,5 @@
 // Matières et imprimés : comportement en 3D et aspect. Les textures sont dessinées, sans image externe.
-import { lireGrain, photo } from './photo.js';
+import { lireGrain, photo, tailleTuile } from './photo.js';
 
 /** pli : raideur ; biais, etire : souplesse ; frein : amortissement ; armure : grain visible ; froisse : cassures ; epais : épaisseur en cm ; relief : hauteur du grain. */
 export const TISSUS = {
@@ -16,6 +16,7 @@ export const TISSUS = {
   simili: { nom: 'Simili cuir', famille: 'Épais', pli: 0.22, biais: 0.85, etire: 0, frein: 0.997, brillant: 0, rugueux: 0.42, armure: 'cuir', froisse: 0.3, epais: 0.25, relief: 0.9 },
   lainage: { nom: 'Lainage', famille: 'Chauds', pli: 0.09, biais: 0.5, etire: 0, frein: 0.997, brillant: 0.5, rugueux: 1, armure: 'chine', froisse: 0.15, epais: 0.36, relief: 1 },
   flanelle: { nom: 'Flanelle', famille: 'Chauds', pli: 0.06, biais: 0.45, etire: 0, frein: 0.997, brillant: 0.6, rugueux: 1, armure: 'duvet', froisse: 0.2, epais: 0.28, relief: 0.6 },
+  minky: { nom: 'Minky (peluche)', famille: 'Chauds', pli: 0.045, biais: 0.4, etire: 0.15, frein: 0.997, brillant: 1, rugueux: 1, armure: 'duvet', froisse: 0.05, epais: 0.3, relief: 0.5, sens: true, poil: 0.32 },
   tweed: { nom: 'Tweed', famille: 'Chauds', pli: 0.14, biais: 0.6, etire: 0, frein: 0.997, brillant: 0.2, rugueux: 1, armure: 'tweed', froisse: 0.15, epais: 0.38, relief: 1.3 },
   jersey: { nom: 'Jersey', famille: 'Extensibles', pli: 0.012, biais: 0.4, etire: 0.45, frein: 0.997, brillant: 0.1, rugueux: 0.8, armure: 'maille', froisse: 0.15, epais: 0.15, relief: 0.8 },
   molleton: { nom: 'Molleton', famille: 'Extensibles', pli: 0.07, biais: 0.5, etire: 0.3, frein: 0.997, brillant: 0.3, rugueux: 1, armure: 'maille', froisse: 0.15, epais: 0.34, relief: 0.8 },
@@ -92,7 +93,7 @@ export function tuile({ tissu, motif = 'uni', couleur, couleur2 = '#ffffff', ech
   const c = document.createElement('canvas'), g = (c.width = c.height = t) && c.getContext('2d', { willReadFrequently: true });
   if (motif === 'photo' && photo) {
     g.drawImage(photo.toile, 0, 0, t, t);
-    return [photo.toile, photo.part.map((v) => v * photo.cm), lireGrain(g.getImageData(0, 0, t, t).data, t)];
+    return [photo.toile, tailleTuile(), lireGrain(g.getImageData(0, 0, t, t).data, t)];
   }
   const cm = motif === 'uni' ? 4 : (RACCORD[motif] ?? 4) * echelle;
   g.fillStyle = couleur; g.fillRect(0, 0, t, t);

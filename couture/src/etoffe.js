@@ -38,22 +38,52 @@ function froissage() {
   }
   return pentes(h, T_FROISSE, CM_FROISSE, 0.6);
 }
-let froisse;
+let froisse, brins;
+
+/** Poils : une hauteur au hasard par brin, sur une tuile de 9 cm. */
+const T_BRINS = 256, CM_BRINS = 9;
+function semer() {
+  let s = 41;
+  const d = new Uint8Array(4 * T_BRINS ** 2);
+  for (let i = 0; i < d.length; i++) d[i] = ((s = (s * 16807) % 2147483647) / 2147483647) * 255;
+  const t = new T.DataTexture(d, T_BRINS, T_BRINS);
+  t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+const COUCHES = 6;
+/** Duvet : la même surface, redessinée en couches de plus en plus écartées et clairsemées. */
+export function duvet(mesh) {
+  const o = new T.InstancedMesh(mesh.geometry, mesh.material, COUCHES), un = new T.Matrix4();
+  for (let i = 0; i < COUCHES; i++) o.setMatrixAt(i, un);
+  o.receiveShadow = true; o.frustumCulled = false;
+  return o;
+}
 
 /** Ajoute à une matière de three.js le relief et les piqûres. Renvoie ses réglages. */
 export function etoffer(mat) {
-  froisse ??= froissage();
+  froisse ??= froissage(); brins ??= semer();
   const vide = new T.DataTexture(new Uint8Array([128, 255, 0, 255]), 1, 1); vide.needsUpdate = true;
-  const u = { tDetail: { value: vide }, tFroisse: { value: froisse }, tFil: { value: vide }, cmFil: { value: new T.Vector2(4, 4) }, uFil: { value: 0 }, uFroisse: { value: 0 }, uPique: { value: new T.Color('#fff') } };
+  const u = { tDetail: { value: vide }, tFroisse: { value: froisse }, tFil: { value: vide }, cmFil: { value: new T.Vector2(4, 4) }, uFil: { value: 0 }, uFroisse: { value: 0 }, uPique: { value: new T.Color('#fff') }, tBrins: { value: brins }, uPoil: { value: 0 }, uReflet: { value: new T.Color('#fff') } };
   mat.onBeforeCompile = (o) => {
     Object.assign(o.uniforms, u);
-    o.vertexShader = o.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 plat; attribute vec2 detail; attribute float creux; varying vec2 vPlat; varying vec2 vDetail; varying float vCreux;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlat = plat; vDetail = detail; vCreux = creux;');
+    o.vertexShader = o.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 plat; attribute vec2 detail; attribute float creux; varying vec2 vPlat; varying vec2 vDetail; varying float vCreux; varying float vCouche; uniform float uPoil;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvPlat = plat; vDetail = detail; vCreux = creux; vCouche = 0.0;
+      #ifdef USE_INSTANCING
+        vCouche = float( gl_InstanceID + 1 ) / ${COUCHES}.0;
+        // Le poil se couche un peu vers le bas, d'autant plus qu'on va vers la pointe.
+        transformed += ( normalize( objectNormal ) + vec3( 0.0, - 0.7 * vCouche, 0.0 ) ) * uPoil * vCouche;
+      #endif`);
     o.fragmentShader = o.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D tDetail, tFroisse, tFil; uniform vec2 cmFil; uniform float uFil, uFroisse; uniform vec3 uPique;
-      varying vec2 vPlat; varying vec2 vDetail; varying float vCreux;`)
+      varying vec2 vPlat; varying vec2 vDetail; varying float vCreux; varying float vCouche; uniform sampler2D tBrins; uniform float uPoil; uniform vec3 uReflet;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
       vec4 piqure = texture2D( tDetail, vDetail );
+      if ( uPoil > 0.0 ) {
+        float brin = texture2D( tBrins, vPlat / ${CM_BRINS.toFixed(1)}, - 0.7 ).r;
+        if ( vCouche > 0.0 && ( brin < 0.12 + 0.78 * vCouche || piqure.g < 0.7 ) ) discard;
+        diffuseColor.rgb *= 0.72 + 0.46 * vCouche; // plus sombre au pied du poil
+        piqure.b = 0.0;
+      }
       diffuseColor.rgb = mix( diffuseColor.rgb, uPique, piqure.b * 0.85 ) * piqure.g * ( 1.0 - 0.5 * vCreux );
       // L'envers est à l'ombre. Vue par la tranche, une face n'est pas un envers : on se fie à la normale.
       float cotePile = dot( normalize( vNormal ), normalize( vViewPosition ) );
@@ -69,7 +99,14 @@ export function etoffer(mat) {
         vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), r1 = cross( sy, normal ), r2 = cross( normal, sx );
         float d = dot( sx, r1 ) * sens;
         normal = normalize( abs( d ) * normal - sign( d ) * ( dH.x * r1 + dH.y * r2 ) );
-      }`);
+      }
+      #if NUM_DIR_LIGHTS > 0
+      if ( uPoil > 0.0 ) { // poil ras : il renvoie la lumière sur le dos des plis et l'avale dans les creux
+        float jour = dot( normal, directionalLights[ 0 ].direction );
+        diffuseColor.rgb *= mix( 0.5, 1.12, smoothstep( - 0.15, 0.8, jour ) );
+        diffuseColor.rgb = mix( diffuseColor.rgb, uReflet, 0.55 * smoothstep( 0.72, 0.97, jour ) );
+      }
+      #endif`);
   };
   return u;
 }
