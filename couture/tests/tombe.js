@@ -12,10 +12,14 @@ export function verifierTombe(o, tissu) {
   assert.ok(s.vitesse < 3, `au repos (${s.vitesse.toFixed(2)} cm/s)`);
   const t = [...s.tension()].sort((a, b) => a - b);
   assert.ok(t[t.length >> 1] < 0.01, 'le tissu ne s’allonge pas');
-  const n = [0, 0, 0], copie = Float64Array.from(s.x);
+  // Au creux de l'aisselle, un point pris entre bras et buste ne peut pas sortir des deux : on lui laisse 0,5 cm.
+  const n = [0, 0, 0], q = [0, 0, 0];
   let pire = 0;
-  for (let i = 0; i < copie.length; i += 3) pire = Math.max(pire, c.repousser(copie, i, 0, n));
-  for (const appui of c.appuis.slice(1)) for (let i = 0; i < copie.length; i += 3) pire = Math.max(pire, appui(copie, i, 0, n));
+  for (let i = 0; i < s.x.length; i += 3) for (const appui of c.appuis) {
+    for (let k = 0; k < 3; k++) q[k] = s.x[i + k];
+    const d = appui(q, 0, 0, n), coince = c.appuis.some((a) => a !== appui && a([...q], 0, 0.3, n) > 0);
+    pire = Math.max(pire, coince ? d - 0.3 : d);
+  }
   assert.ok(pire < 0.2, `le tissu ne traverse pas le buste (${pire.toFixed(2)} cm)`);
   if (!m.taille.length) { // robe ou haut : le vêtement tient par les épaules
     const haut = Math.max(...m.pieces.filter((q) => q.nom === 'long' || q.nom === 'corsage').flatMap((q) => q.pts.map((_, i) => s.x[3 * m.particule[q.base + i] + 1])));

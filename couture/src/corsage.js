@@ -50,26 +50,42 @@ function courbeEmmanchure(tip, dirEpaule, xc, P) {
 }
 
 function demi(p, dos, tailleCible, cotes, bas) {
-  const B = (p.poitrine + p.aisancePoitrine) / 4, w = p.encolure / 6 + 0.5;
-  const base = dos ? p.longueurDos + 2 : p.longueurDevant;       // hauteur du point d'encolure
+  const r = { epaule: 0, emmanchure: 0, dosRond: 0, encolure: 0, poitrine: 0, carrure: 0, ...p.retouche };
+  // Une retouche de poitrine n'élargit que le devant : le dos rend sa part.
+  const B = (p.poitrine + p.aisancePoitrine) / 4 + ((dos ? -1 : 1) * r.poitrine) / 4, w = p.encolure / 6 + 0.5;
+  const base0 = dos ? p.longueurDos + 2 : p.longueurDevant, base = base0 + (dos ? r.dosRond : 0); // hauteur du point d'encolure
   const profEmm = 13.6 + p.poitrine / 10;
   // Dessous de bras ; sans pince de poitrine, devant et dos sont à la même hauteur.
-  const P = [B + (dos ? -1 : 1), sansPince(p) ? profEmm - p.longueurDos - 2 : -(base - profEmm)];
-  const pente = rad(dos ? 18 : 20), dE = [Math.cos(pente), Math.sin(pente)];
+  const P = [B + (dos ? -1 : 1), (sansPince(p) ? profEmm - p.longueurDos - 2 : -(base0 - profEmm)) + r.epaule + r.emmanchure];
+  const pente = rad(dos ? 18 : 20) + Math.asin(r.epaule / p.epaule), dE = [Math.cos(pente), Math.sin(pente)];
   const bateau = p.formeEncolure === 'bateau';
   const large = Math.min(p.echancrure + (bateau ? 3.5 : 0), p.epaule - 4.5);
-  const eg = [w, -base], tip = [w + dE[0] * (p.epaule - 0.5), -base + dE[1] * (p.epaule - 0.5)];
-  const haut = [eg[0] + dE[0] * large, eg[1] + dE[1] * large];
-  const xc = Math.min(p.carrure / 2 - (dos ? 0.4 : 1.4), P[0] - 2.5, tip[0] - 0.2);
+  const eg = [w, -base];
+  let tip = [w + dE[0] * (p.epaule - 0.5), -base + dE[1] * (p.epaule - 0.5)];
+  let haut = [eg[0] + dE[0] * large, eg[1] + dE[1] * large];
+  let xc = Math.min(p.carrure / 2 - (dos ? 0.4 : 1.4), P[0] - 2.5, tip[0] - 0.2);
+  if (dos) xc = Math.max(xc, Math.min(xc + r.carrure / 2, P[0] - 1.5));
   const plafond = P[1] + 7; // le décolleté s'arrête avant la pointe des pinces
-  const yMilieu = Math.min(plafond, dos ? -p.longueurDos + p.decolleteDos : bateau ? haut[1] + 2.5 + p.decolleteDevant : -base + p.encolure / 6 + (p.formeEncolure === 'coeur' ? -0.5 : colDebout(p) ? 0.8 : 1.5) + p.decolleteDevant);
+  const yMilieu = Math.min(plafond, dos ? -p.longueurDos - r.dosRond + p.decolleteDos : bateau ? haut[1] + 2.5 + p.decolleteDevant : -base + p.encolure / 6 + (p.formeEncolure === 'coeur' ? -0.5 : colDebout(p) ? 0.8 : 1.5) + p.decolleteDevant);
   // Sans couture de taille, le côté se cintre doucement et garde de l'aisance.
   const xs = bas ? P[0] - Math.max(-6, Math.min(sansPince(p) && p.vetement !== 'gilet' ? 0.8 : 2.8, (B - (p.taille + 6) / 4) * 0.6)) : Math.max(tailleCible, P[0] - (P[0] - tailleCible) * 0.38);
+
+  // Encolure qui bâille : le haut du devant pivote autour de la poitrine, la pince de côté absorbe le reste.
+  let Bp, monte = 0, dirE = dE;
+  if (!dos && !sansPince(p)) {
+    Bp = [Math.min(p.ecartPoitrine / 2, P[0] - 8), Math.min(P[1] + 9, Math.max(P[1] + 1, -base + p.hauteurPoitrine))];
+    if (r.encolure) {
+      const M = pivot(Bp, r.encolure / dist(Bp, haut)), y = P[1];
+      xc = appliquer(M, [xc, tip[1] + (P[1] - tip[1]) * 0.58])[0];
+      haut = appliquer(M, haut); tip = appliquer(M, tip); dirE = tourner(M, dE);
+      [P[0], P[1]] = appliquer(M, P); monte = y - P[1];
+    }
+  }
 
   const bords = [
     { nom: 'encolure', segs: courbeEncolure(p.formeEncolure, [0, yMilieu], haut, dos), pinces: [] },
     { nom: 'epaule', segs: [[haut, tip]] },
-    { nom: 'emmanchure', segs: [courbeEmmanchure(tip, dE, xc, P)] },
+    { nom: 'emmanchure', segs: [courbeEmmanchure(tip, dirE, xc, P)] },
   ];
   let S, cote, poitrine = null;
   if (dos || sansPince(p)) {
@@ -77,8 +93,7 @@ function demi(p, dos, tailleCible, cotes, bas) {
     cote = { nom: 'cote', segs: [[P, S]], pinces: [] };
   } else {
     // Pince de poitrine : la différence entre devant et dos se ferme sur le côté.
-    const prof = Math.min(7, Math.max(1, p.longueurDevant - p.longueurDos - 0.5));
-    const Bp = [Math.min(p.ecartPoitrine / 2, P[0] - 8), Math.min(P[1] + 9, Math.max(P[1] + 1, -base + p.hauteurPoitrine))];
+    const prof = Math.min(7, Math.max(1, p.longueurDevant - p.longueurDos - 0.5)) + monte;
     S = [xs, 0];
     let T, U, L;
     U = [P[0] - 0.5, P[1] + 5];

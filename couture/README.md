@@ -1,8 +1,9 @@
 # Atelier couture
 
-Un atelier numérique en trois parties :
+Un atelier numérique :
 
 - **Modèle** : pour femme et pour homme, sur mesure : jupe, robe, robe trapèze, haut à basque, top droit, chemise, t-shirt, gilet, pantalon, short. Au choix : cinq sortes de manches, cinq encolures, cols claudine, chemise ou officier, bas froncé, volant, devant boutonné, poches, doublure. Seize matières, une palette de couleurs, neuf imprimés à trois échelles, et des parties contrastées (col, poignets, poches, ceinture…) avec leur propre plan de coupe. Avec essayage 3D, patron PDF à l'échelle 1, plan de coupe, fournitures et étapes de montage.
+- **Retouches** (volet du modèle) : on coche ce qu'on voit sur la toile, on indique les centimètres épinglés, le patron se corrige et montre le tracé d'avant. Vingt et un défauts, des épaules à la fourche ; les retouches se gardent avec les mesures de la personne.
 - **Outils** : jupe cercle, plis, fronces, boutonnières, biais, retrait, conversions, aiguilles et points, équivalences de tailles.
 - **Carnet** : projets, mesures par personne, stock de tissus, courses, avec export et import.
 
@@ -26,6 +27,7 @@ Tests (Node 22 ou plus) : `npm test`
 |---|---|
 | `src/jupe.js`, `src/corsage.js` | Tracés : pinces, évasement, encolures, marges, crans |
 | `src/pantalon.js` | Pantalon et short |
+| `src/retouches.js` | Défauts vus sur la toile et leur correction |
 | `src/details.js` | Manches, cols, poignets, patte de boutonnage, poches, volant |
 | `src/modele.js` | Assemble les tracés et les détails en un vêtement |
 | `src/geom.js` | Géométrie 2D |
@@ -45,6 +47,8 @@ Tests (Node 22 ou plus) : `npm test`
 ## Limites connues
 
 - Les tracés n'ont jamais été cousus : faire une toile avant de couper.
+- Les retouches suivent les règles de coupe habituelles, sans vérification sur un vêtement cousu. La 3D montre le patron retouché sur un buste aux mesures corrigées, épaules comprises, mais ne reproduit ni le dos rond, ni la cambrure, ni la forme des fesses.
+- Le pantalon fait une petite bosse aux côtés, sous les hanches, dans la 3D.
 - La 3D montre longueur, volume et aisance ; elle ne garantit pas le bien-aller.
 - Le tissu ne se heurte pas à lui-même : des plis très serrés peuvent se traverser.
 - Les matières sont réglées à l'œil, pas mesurées sur de vrais tissus.

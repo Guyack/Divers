@@ -6,7 +6,7 @@ const GRAVITE = -981, SOUS_PAS = 18, ITERATIONS = 3, DT = 1 / 60, EPAISSEUR = 0.
 
 export function creerSimulation(m, corps, tissu) {
   const n = m.positions.length / 3;
-  const x = Float64Array.from(m.positions), av = new Float64Array(3 * n), v = new Float64Array(3 * n);
+  const x = Float64Array.from(m.positions), debut = new Float64Array(3 * n), av = new Float64Array(3 * n), v = new Float64Array(3 * n);
   const nl = m.liens.length, np = m.plis.length;
   const li = new Int32Array(nl), lj = new Int32Array(nl), ll = new Float64Array(nl), lk = new Float64Array(nl);
   // Ordre mélangé (toujours le même) : évite que le calcul tire le tissu d'un côté.
@@ -34,6 +34,7 @@ export function creerSimulation(m, corps, tissu) {
   const sim = {
     x, n, vitesse: Infinity, images: 0,
     avancer() {
+      debut.set(x);
       const montee = Math.min(1, sim.images / 20); // la pesanteur arrive après l'assemblage
       const frein = sim.images < 25 ? 0.98 : tissu.frein;
       for (let s = 0; s < SOUS_PAS; s++) {
@@ -59,9 +60,10 @@ export function creerSimulation(m, corps, tissu) {
           for (let c = 0; c < 3; c++) v[i + c] = ((x[i + c] - av[i + c]) / h) * frein;
         }
       }
+      // Déplacement réel sur l'image : un point coincé entre bras et buste vibre sans avancer.
       let somme = 0;
-      for (let i = 0; i < 3 * n; i++) somme += v[i] * v[i];
-      sim.vitesse = Math.sqrt(somme / n);
+      for (let i = 0; i < 3 * n; i++) somme += (x[i] - debut[i]) ** 2;
+      sim.vitesse = Math.sqrt(somme / n) / DT;
       sim.images++;
     },
     /** Tension par particule : 0.03 = tissu étiré de 3 %. */

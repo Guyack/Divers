@@ -10,7 +10,8 @@ import { etapes, fournitures } from './gamme.js';
 import { brancherClaude, creerDepot } from './depot.js';
 import { monterOutils } from './page-outils.js';
 import { monterCarnet } from './page-carnet.js';
-import { $, enregistrer, esc } from './ecran.js';
+import { $, confirmer, enregistrer, esc } from './ecran.js';
+import { RETOUCHES, ZONES, actives, croquis, nettoyerRetouches } from './retouches.js';
 import { creerVue } from './vue3d.js';
 
 const CLE = 'atelier-jupe'; // nom d'origine, gardé pour retrouver les réglages déjà enregistrés
@@ -28,7 +29,7 @@ const JAMBES = { pantalon: { Étroites: 34, Droites: 40, Larges: 56 }, short: { 
 const ETOFFE = { couleur: '#0f5c66', couleur2: '#fbf9f4', couleurContraste: '#e6b3b0', couleurBouton: '#fbf9f4' };
 const CIBLES = { couleur: ['Tissu', () => true], couleur2: ['Motif', () => etat.motif !== 'uni'], couleurContraste: ['Contraste', () => contrastes().length > 0], couleurBouton: ['Boutons', () => patron.boutons.length > 0] };
 /** auto : la matière suit le vêtement tant que la personne n'en a pas choisi une. */
-const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline', auto: true, motif: 'uni', echelle: '1', contraste: [], ...ETOFFE, laize: '140', sens: false };
+const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline', auto: true, retouches: {}, motif: 'uni', echelle: '1', contraste: [], ...ETOFFE, laize: '140', sens: false };
 /** Vêtements d'une même famille : on garde les manches, le col et la longueur en passant de l'un à l'autre. */
 const FAMILLE = ['jupe', 'robe', 'trapeze', 'haut', 'top'];
 const CURSEURS = [['largeurBas', 'Tour du bas de jambe', 'cm', 1], ['evasement', 'Évasement', '°', 1], ['longueur', 'Longueur sous la taille', 'cm', 1], ['aisanceHanches', 'Aisance aux hanches', 'cm', 0.5], ['fronces', 'Ampleur des fronces', '×', 0.1], ['fente', 'Fente au dos', 'cm', 1], ['volant', 'Volant en bas', 'cm', 1], ['ampleurVolant', 'Ampleur du volant', '×', 0.1]];
@@ -39,7 +40,7 @@ const BUSTE = [['longueurDos', 'Longueur taille dos'], ['longueurDevant', 'Longu
 const MARGES = [['marge', 'Coutures'], ['margeDos', 'Milieu dos'], ['ourlet', 'Ourlet']];
 const VUES = ['3d', 'patron', 'coupe', 'montage'];
 const CLE_MESURES = 'atelier-mesures';
-const CLES_MESURES = ['genre', ...Object.keys(mesuresStandard(40)), 'hautHanches'];
+const CLES_MESURES = ['genre', ...Object.keys(mesuresStandard(40)), 'hautHanches', 'retouches'];
 
 const lire = (cle = CLE) => { try { return JSON.parse(localStorage.getItem(cle)) ?? {}; } catch { return {}; } };
 const enregistre = () => { const e = lire(); return e.tissu && !('auto' in e) ? { ...e, auto: false } : e; };
@@ -52,6 +53,7 @@ function valider(e) {
   if (Object.hasOwn(ECHELLES, e.echelle)) r.echelle = String(e.echelle);
   r.contraste = Array.isArray(e.contraste) ? Object.keys(PARTIES).filter((k) => e.contraste.includes(k)) : [];
   r.auto = e.auto !== false;
+  r.retouches = nettoyerRetouches(e.retouches);
   if (+e.laize >= 50 && +e.laize <= 320) r.laize = String(Math.round(e.laize));
   r.sens = e.sens === true;
   return r;
@@ -144,12 +146,32 @@ function afficher() {
   for (const b of document.querySelectorAll('[data-cle]')) b.hidden = !permis(etat, b.dataset.cle, b.dataset.valeur);
   for (const e of document.querySelectorAll('[data-si]')) e.hidden = !SI[e.dataset.si](etat);
   $('standard').value = GENRES[etat.genre].tailles.find((t) => Object.entries(mesuresStandard(t, etat.genre)).every(([k, v]) => Math.abs(etat[k] - v) < 0.01)) ?? '';
+  montrerRetouches();
   $('c-bas').textContent = `${fmt(patron.chiffres.tourBas, 0)} cm`;
   $('t-bas').textContent = jambes(etat.vetement) ? 'Bas de jambe' : 'Tour du bas';
   $('c-metrage').textContent = plan ? `${fmt(plan.metrage / 100, 2)}${plan2 ? ` + ${fmt(plan2.metrage / 100, 2)}` : ''} m` : 'Trop étroit';
   const p = patron.chiffres.tourPoitrine;
   $('t-taille').textContent = p ? 'Poitrine cousue' : 'Ceinture';
   $('c-taille').textContent = `${fmt(p ?? patron.chiffres.ceinture)} cm`;
+}
+
+/** Défauts possibles sur ce vêtement ; un défaut coché montre son réglage. */
+function montrerRetouches() {
+  const agit = actives(etat), n = Object.keys(agit).length, ailleurs = Object.keys(etat.retouches).length - n;
+  const html = Object.entries(ZONES).map(([z, titre]) => {
+    const l = Object.entries(RETOUCHES).filter(([, r]) => r.zone === z && r.si(etat));
+    return l.length ? `<h3>${titre}</h3>` + l.map(([k, r]) => `<div class="defaut"><button type="button" data-defaut="${k}" aria-pressed="${k in agit}">${croquis(k)}<span>${r.nom}<small>${r.cause}</small></span></button>${k in agit ? `<div class="reglage">
+      <div class="curseur"><label for="x-${k}">Retouche</label><output id="o-x-${k}" for="x-${k}"></output><input type="range" id="x-${k}" data-retouche="${k}" min="0.5" max="${r.cm[1]}" step="0.5"></div>
+      <p class="aide"><strong>À mesurer.</strong> ${r.mesure}</p><p class="aide"><strong>Sur le patron.</strong> ${r.fait}</p></div>` : ''}</div>`).join('') : '';
+  }).join('');
+  if ($('defauts').dataset.vu !== html) { $('defauts').innerHTML = html; $('defauts').dataset.vu = html; }
+  for (const k in agit) { $('x-' + k).value = agit[k]; $('o-x-' + k).textContent = `${fmt(agit[k])} cm`; }
+  $('n-retouches').hidden = !n; $('n-retouches').textContent = n;
+  $('volet-retouches').setAttribute('aria-label', n ? `Retouches, ${n} en cours` : 'Retouches');
+  $('a-ailleurs').hidden = !ailleurs;
+  $('a-ailleurs').textContent = ailleurs > 1 ? `${ailleurs} autres retouches sont gardées pour les vêtements qu'elles concernent.` : 'Une autre retouche est gardée pour les vêtements qu\'elle concerne.';
+  $('sans-retouches').hidden = !n && !ailleurs;
+  $('a-avant').hidden = !n;
 }
 
 /** Nom d'une pièce, tourné ou réduit pour rester dedans. */
@@ -213,10 +235,18 @@ const CLES_TENUE = [...Object.keys(depart('robe', 'femme')), 'largeurBas', 'fron
 function mesurer(m) {
   const genre = m.genre === 'homme' ? 'homme' : 'femme', garde = lire(CLE_MESURES);
   if (genre === etat.genre) { changer({ ...m, genre }); return; }
+  cliente = null;
   garde[etat.genre] = Object.fromEntries([...CLES_MESURES, ...CLES_TENUE].map((k) => [k, etat[k]]));
   try { localStorage.setItem(CLE_MESURES, JSON.stringify(garde)); } catch { /* stockage indisponible */ }
   const avant = garde[genre], v = avant?.vetement ?? (GENRES[genre].vetements.includes(etat.vetement) ? etat.vetement : GENRES[genre].vetements[0]);
-  changer({ ...mesuresStandard(GENRES[genre].milieu, genre), ...demarrer(v, genre), ...avant, ...m, genre }); habiller();
+  changer({ ...mesuresStandard(GENRES[genre].milieu, genre), ...demarrer(v, genre), retouches: {}, ...avant, ...m, genre }); habiller();
+}
+/** Personne du carnet en cours d'essayage : on peut la mettre à jour sans confirmer. */
+let cliente = null;
+function prendre(i) {
+  mesurer({ retouches: {}, ...i.mesures });
+  cliente = i.id; $('nom-personne').value = i.nom;
+  $('msg-personne').textContent = 'Elles reviendront dans tous ses vêtements, là où elles s\'appliquent.';
 }
 function montrerVolet(v) {
   for (const b of document.querySelectorAll('[data-volet]')) { const s = b.dataset.volet === v; b.setAttribute('aria-selected', s); b.tabIndex = s ? 0 : -1; $('r-' + b.dataset.volet).hidden = !s; }
@@ -236,10 +266,11 @@ const form = $('reglages');
 form.addEventListener('submit', (e) => e.preventDefault());
 form.addEventListener('input', (e) => {
   const c = e.target, k = c.id;
-  if (k === 'nom-projet') return;
+  if (k === 'nom-projet' || k === 'nom-personne') return;
+  if (c.dataset.retouche) { changer({ retouches: { ...etat.retouches, [c.dataset.retouche]: +c.value } }); return; }
   if (k === 'standard') { if (c.value) changer(mesuresStandard(+c.value, etat.genre)); return; }
   if (k === 'libre') { recolorer({ [cible]: c.value }); return; }
-  if (k === 'personne') { const p = depot.lire(c.value); if (p) mesurer(p.mesures); return; }
+  if (k === 'personne') { const p = depot.lire(c.value); if (p) prendre(p); return; }
   if (c.type === 'number') { // on attend une valeur complète et plausible
     const v = parseFloat(c.value);
     if (!(v >= BORNES[k][0] && v <= BORNES[k][1])) return;
@@ -253,6 +284,13 @@ form.addEventListener('click', (e) => {
   if (!b) return;
   const { forme, vetement, cle, valeur, genre, jambe, volet, tissu, motif, echelle, teinte, partie } = b.dataset;
   if (volet) montrerVolet(volet);
+  if (b.dataset.defaut) {
+    const k = b.dataset.defaut, r = { ...etat.retouches };
+    if (k in r) delete r[k]; else { for (const c of RETOUCHES[k].contre ?? []) delete r[c]; r[k] = RETOUCHES[k].cm[0]; }
+    changer({ retouches: r });
+    document.querySelector(`[data-defaut="${k}"]`).focus({ preventScroll: true });
+  }
+  if (b.id === 'sans-retouches' && confirmer(b)) { changer({ retouches: {} }); $('volet-retouches').focus({ preventScroll: true }); }
   if (genre) mesurer({ genre });
   if (jambe) changer({ largeurBas: JAMBES[etat.vetement][jambe] });
   if (tissu) { changer({ tissu, auto: false, ...(TISSUS[tissu].sens ? { sens: true } : {}) }); habiller(); }
@@ -330,12 +368,13 @@ function aller() {
 addEventListener('hashchange', aller);
 
 // Carnet.
+const mesures = () => Object.fromEntries(CLES_MESURES.map((k) => [k, etat[k]]));
 const depot = creerDepot();
 carnet = monterCarnet(depot, {
-  mesures: () => Object.fromEntries(CLES_MESURES.map((k) => [k, etat[k]])),
+  mesures,
   fournitures: () => fournitures(patron, plan, etat.tissu, plan2),
   besoin: (laize) => plansDeCoupe(patron, laize, etat.sens, contrastes()).principal?.metrage ?? null,
-  mesurer(m) { mesurer(m); location.hash = 'modele'; },
+  prendre(i) { prendre(i); location.hash = 'modele'; },
   ouvrir(r, nom) {
     changer({ ...(nom ? DEPART : {}), ...r, auto: false }); habiller();
     if (nom) $('nom-projet').value = nom;
@@ -348,6 +387,15 @@ $('garder').addEventListener('click', () => {
   const deja = depot.liste('projet').find((i) => i.nom === nom);
   depot.mettre(deja ? { id: deja.id, reglages: { ...etat } } : { type: 'projet', nom, statut: 'idee', notes: '', reglages: { ...etat } });
   msg.textContent = deja ? `« ${nom} » est mis à jour dans le carnet.` : `« ${nom} » est dans le carnet.`;
+});
+$('garder-personne').addEventListener('click', (e) => {
+  const nom = $('nom-personne').value.trim(), msg = $('msg-personne');
+  if (!nom) { msg.textContent = 'Donnez un prénom.'; $('nom-personne').focus(); return; }
+  const meme = depot.liste('personne').filter((i) => i.nom === nom), deja = meme.find((i) => i.id === cliente) ?? meme[0];
+  // Cette fiche n'est pas celle qu'on essaie : on demande avant de remplacer ses mesures.
+  if (deja && deja.id !== cliente && !confirmer(e.currentTarget)) { msg.textContent = `« ${nom} » est déjà dans le carnet : confirmer remplace ses mesures.`; return; }
+  cliente = depot.mettre({ ...(deja ? { id: deja.id } : { type: 'personne', nom }), mesures: mesures() }).id;
+  msg.textContent = deja ? `La fiche de « ${nom} » est à jour.` : `« ${nom} » est dans le carnet.`;
 });
 const listerPersonnes = () => {
   const p = depot.liste('personne');

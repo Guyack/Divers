@@ -33,7 +33,8 @@ function monotone(xs, ys) {
   };
 }
 
-export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: Bu, longueurDos, epaule, carrure, hauteurPoitrine, encolure, bras: tb, poignet: tp, manche, genre, vetement, montant: M, cuisse }) {
+export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: Bu, longueurDos, epaule, carrure, hauteurPoitrine, encolure, bras: tb, poignet: tp, manche, genre, vetement, montant: M, cuisse, retouche }) {
+  const chute = retouche?.epaule ?? 0; // épaules tombantes ou hautes
   const forte = Math.max(W, H), homme = genre === 'homme', assis = jambes(vetement), rc = cuisse / 2 / Math.PI;
   const yE = longueurDos + 1;                                   // pointe d'épaule côté cou
   const cou = encolure / 6 + 0.3, bout = cou + (epaule - 0.3) * 0.95, k = Bu / 92;
@@ -51,8 +52,8 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
   // Au-dessus des bras : largeur, profondeur devant et derrière données directement.
   const cles = [...(assis ? [[-M, 2 * rc + 0.2, rc * 0.95, rc * 1.02]] : []), ...tours,
     [yE - 11, carrure / 2 + 0.2, 8.6 * k, 9.2 * k],
-    [yE - 4.4, bout, 6.2 * k ** 0.5, 7.6 * k ** 0.5],
-    [yE - 2.2, (bout + cou) / 2, 5.6 * k ** 0.5, 7 * k ** 0.5],
+    [yE - 4.4 - chute, bout, 6.2 * k ** 0.5, 7.6 * k ** 0.5],
+    [yE - 2.2 - chute / 2, (bout + cou) / 2, 5.6 * k ** 0.5, 7 * k ** 0.5],
     [yE, cou, r * 0.95, r * 1.12],
     [yE + 2, r, r, r],
     [yE + 7, r * 0.95, r * 0.95, r * 0.95],
@@ -68,7 +69,7 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
   // Bras de toile, seulement avec des manches : un cône arrondi, écarté du corps.
   let bras = null;
   if (manche && manche !== 'sans') {
-    const r0 = tb / 2 / Math.PI, r1 = tp / 2 / Math.PI, long = 55, A = [bout - r0 * 0.75, yE - 4.8 - r0, -0.7 * k];
+    const r0 = tb / 2 / Math.PI, r1 = tp / 2 / Math.PI, long = 55, A = [bout - r0 * 0.75, yE - 4.8 - chute - r0, -0.7 * k];
     // On ouvre le bras jusqu'à ce qu'il passe à côté du buste sous l'aisselle.
     const libre = (a) => [-21, -24, -28].every((d) => { const y = yE + d, sy = (A[1] - y) / Math.cos(a); return A[0] + Math.sin(a) * sy - r0 / Math.cos(a) > fA(y) + 0.5; });
     let inc = (26 * Math.PI) / 180;

@@ -137,9 +137,12 @@ const CROISURE = 3;
 const REMONTEE = 1.2; // la taille remonte vers le côté
 const PIVOTS = 6;
 
+/** Part de la taille reprise au dos seulement : p.taille est déjà réduite, on rend au devant ce qu'il ne perd pas. */
+const repriseDos = (p, dos) => ((dos ? -1 : 1) * (p.retouche?.baille ?? 0)) / 4;
+
 /** Quart de jupe froncée : un rectangle dont le haut se resserre sur la taille. */
 function quartFronce(p, dos) {
-  const Wq = (p.taille + p.aisanceTaille) / 4 + (dos ? -1 : 1), L = p.longueur;
+  const Wq = (p.taille + p.aisanceTaille) / 4 + (dos ? -1 : 1) + repriseDos(p, dos), L = p.longueur;
   const l = Math.max(Wq * p.fronces, (p.hanches + Math.max(6, p.aisanceHanches)) / 4), pied = [0, L - (dos ? p.fente : 0)];
   const ligne = (a, b) => reechantillonner([a, b], 20);
   const taille = [ligne([0, 0], [l, 0])], cote = ligne([l, 0], [l, L]), ourlet = ligne([0, L], [l, L]);
@@ -156,9 +159,9 @@ function quartFronce(p, dos) {
 function quart(p, dos, cote, placePince) {
   if (p.bas === 'fronce') return quartFronce(p, dos);
   const Hq = (p.hanches + p.aisanceHanches) / 4;
-  const Wq = (p.taille + p.aisanceTaille) / 4 + (dos ? -1 : 1);
+  const Wq = (p.taille + p.aisanceTaille) / 4 + (dos ? -1 : 1) + repriseDos(p, dos);
   const L = p.longueur, hh = p.hautHanches;
-  const y0 = dos ? 0.8 : 0;
+  const y0 = dos ? 0.8 + (p.retouche?.dos ?? 0) : -(p.retouche?.devant ?? 0);
   let total = Hq - Wq - cote;                 // à absorber par les pinces
   const nb = total < 0.4 ? 0 : total > 3.6 ? 2 : 1;
   const places = nb === 2 ? (dos ? [0.36, 0.68] : [0.45, 0.74]) : [placePince ?? (dos ? 0.5 : 0.55)];

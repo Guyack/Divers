@@ -124,7 +124,7 @@ td,th{padding:9px 12px 9px 0;border-bottom:1px solid var(--trait);vertical-align
 
 .choix.quatre{grid-template-columns:repeat(4,1fr)}.choix.deux-choix{grid-template-columns:1fr 1fr}.choix button{padding-inline:4px}
 
-.volets{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:repeat(4,auto);margin:0 -20px;background:var(--fond);border-bottom:1px solid var(--trait)}
+.volets{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:repeat(5,auto);margin:0 -20px;background:var(--fond);border-bottom:1px solid var(--trait)}
 .volets button{border:0;border-radius:0;padding:3px 2px 0;min-height:50px;font-weight:500;border-bottom:4px solid transparent;display:flex;align-items:center;justify-content:center;gap:7px;background:none}
 .volets [aria-selected=true]{border-color:var(--metre)}
 #pastille{width:20px;height:20px;border-radius:50%;border:1px solid var(--encre);background-size:cover}
@@ -146,3 +146,19 @@ td,th{padding:9px 12px 9px 0;border-bottom:1px solid var(--trait);vertical-align
 @media(max-width:820px) and (max-height:620px){.volets{top:0}}
 @media(min-width:560px) and (max-width:820px){.etoffes{grid-template-columns:repeat(6,minmax(0,1fr))}.palette{grid-template-columns:repeat(12,1fr)}}
 #cibles:has(:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+
+.volets button{font-size:15px;gap:5px}
+#n-retouches{min-width:19px;padding:0 5px;border-radius:10px;background:var(--encre);color:var(--fond);font-size:13px;line-height:19px;font-weight:600}
+#r-retouches legend+.aide{margin:0 0 4px}
+.defaut{border-bottom:1px solid var(--trait)}
+.defaut>button{display:grid;grid-template-columns:46px 1fr 24px;gap:12px;align-items:center;width:100%;border:0;border-radius:0;background:none;padding:8px 0;text-align:left;line-height:1.25;color:inherit;font-weight:400}
+.defaut>button::after{content:"";width:22px;height:22px;border:1.5px solid var(--encre);border-radius:3px;justify-self:end}
+.defaut>button[aria-pressed=true]{background:none;color:inherit;font-weight:500}
+.defaut>button[aria-pressed=true]::after{background:var(--metre) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M5 11.5l4 4 8-9' fill='none' stroke='%233a0d1b' stroke-width='2.6'/%3E%3C/svg%3E") center/100%}
+.defaut svg{width:46px;height:52px;fill:var(--champ);stroke:var(--encre);stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round}
+.defaut svg .pli{fill:none;stroke:light-dark(#b3203f,#ffd21f);stroke-width:2}
+.defaut small{display:block;font-size:14px;font-weight:400;color:var(--doux)}
+.reglage{padding:0 0 14px 58px}.reglage .curseur{margin-top:0}.reglage .aide{margin:4px 0 0}
+#planche .avant{stroke:#1f7a8c;stroke-width:.22}
+#a-avant{display:flex;gap:10px;align-items:center;max-width:1100px;margin:0 auto 10px;font-weight:500}
+#a-avant i{width:34px;height:12px;background:#fff;border-block:4.5px solid #fff;box-shadow:inset 0 3px #1f7a8c}

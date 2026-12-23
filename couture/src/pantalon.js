@@ -9,10 +9,10 @@ const somme = (segs) => segs.reduce((s, t) => s + longueur(t), 0);
 /** Un quart de pantalon. `cible` donne les longueurs du devant, que le dos doit retrouver. */
 function quart(p, dos, cible) {
   const H = p.hanches + p.aisanceHanches, W = p.taille + p.aisanceTaille, hh = p.hautHanches, M = p.montant, L = p.longueur;
-  const Hq = H / 4 + (dos ? 0.5 : -0.5), Wq = W / 4 + (dos ? -0.5 : 0.5);
+  const r = p.retouche ?? {}, Hq = H / 4 + (dos ? 0.5 : -0.5), Wq = W / 4 + (dos ? -0.5 : 0.5) + ((dos ? -1 : 1) * (r.baille ?? 0)) / 4;
   // Pointe de fourche : la cuisse garde au moins 6 cm d'aisance.
-  const pointe = (dos ? 0.105 : 0.048) * H + (dos ? Math.max(0, p.cuisse + 6 - H * 0.653) : 0);
-  const ecart = Hq - Wq, xm = dos ? Math.min(2.6, Math.max(0.6, ecart * 0.35)) : Math.min(1, Math.max(0, ecart * 0.2)), ym = dos ? -2.3 : 0;
+  const pointe = (dos ? Math.max(0.105 * H - (r.plates ?? 0), p.cuisse + 6 - (r.plates ?? 0) / 2 - H * 0.548) : 0.048 * H) + (r.pointe ?? 0) * (dos ? 0.65 : 0.35);
+  const ecart = Hq - Wq, xm = dos ? Math.min(2.6, Math.max(0.6, ecart * 0.35)) : Math.min(1, Math.max(0, ecart * 0.2)), ym = dos ? -2.3 + (r.dos ?? 0) : -(r.devant ?? 0);
   const supp = ecart - xm, avecPince = supp - 3 > 0.8, cote = avecPince ? 3 : supp;
   const xc = (Hq - pointe) / 2, moitie = (tour) => (tour / 2 + (dos ? 1 : -1)) / 2;
   const yG = M + 31, long = L > yG + 12, genou = Math.max(p.largeurBas + (62 - p.largeurBas) * 0.3, p.cuisse * 0.65 + 4);

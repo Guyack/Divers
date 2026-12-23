@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Atelier couture</title>
-<meta name="claude:search" content="Atelier de couture numérique en français. On crée une jupe, une robe ou un top sur mesure, avec manches, col, volant, fronces, poches ou boutonnage : le vêtement est cousu virtuellement sur un buste en 3D, avec patron PDF à l'échelle 1 (A4, A0, projecteur), plan de coupe et étapes de montage. Boîte à outils : jupe cercle, plis, fronces, boutonnières, biais. Carnet de mesures, projets, tissus et courses. Scène rose, buste en toile.">
+<meta name="claude:search" content="Atelier de couture numérique en français. On crée une jupe, une robe ou un top sur mesure, avec manches, col, volant, fronces, poches ou boutonnage : le vêtement est cousu virtuellement sur un buste en 3D, avec patron PDF à l'échelle 1 (A4, A0, projecteur), plan de coupe et étapes de montage. Boîte à outils : jupe cercle, plis, fronces, boutonnières, biais. Retouches après essayage : on coche les plis vus sur la toile et le patron se corrige. Carnet de mesures, projets, tissus et courses. Scène rose, buste en toile.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -35,7 +35,7 @@
         </div>
         <p id="legende" hidden><span>Souple</span><i></i><span>Tendu (6 %)</span></p>
       </div>
-      <div id="vue-patron" class="feuille" role="tabpanel" aria-labelledby="onglet-patron" hidden><div id="planche"></div></div>
+      <div id="vue-patron" class="feuille" role="tabpanel" aria-labelledby="onglet-patron" hidden><p id="a-avant" hidden><i></i>Tracé avant retouches</p><div id="planche"></div></div>
       <div id="vue-coupe" class="feuille" role="tabpanel" aria-labelledby="onglet-coupe" hidden><div id="plan"></div></div>
       <div id="vue-montage" class="feuille" role="tabpanel" aria-labelledby="onglet-montage" hidden><div id="montage"></div></div>
     </div>
@@ -50,6 +50,7 @@
       <button type="button" role="tab" id="volet-modele" data-volet="modele" aria-controls="r-modele" aria-selected="true">Modèle</button>
       <button type="button" role="tab" id="volet-tissu" data-volet="tissu" aria-controls="r-tissu" aria-selected="false" tabindex="-1"><i id="pastille"></i>Tissu</button>
       <button type="button" role="tab" id="volet-mesures" data-volet="mesures" aria-controls="r-mesures" aria-selected="false" tabindex="-1">Mesures</button>
+      <button type="button" role="tab" id="volet-retouches" data-volet="retouches" aria-controls="r-retouches" aria-selected="false" tabindex="-1">Retouches<b id="n-retouches" hidden></b></button>
       <button type="button" role="tab" id="volet-imprimer" data-volet="imprimer" aria-controls="r-imprimer" aria-selected="false" tabindex="-1">Imprimer</button>
     </div>
 
@@ -125,6 +126,23 @@
       <fieldset>
         <legend>Marges de couture</legend>
         <div class="grille" id="g-marges"></div>
+      </fieldset>
+    </div>
+
+    <div id="r-retouches" role="tabpanel" aria-labelledby="volet-retouches" hidden>
+      <fieldset>
+        <legend>Que voyez-vous sur la toile ?</legend>
+        <p class="aide">Enfilez la toile à l'envers, debout, bras le long du corps. Cochez un défaut à la fois, de haut en bas : corriger l'épaule en efface souvent d'autres.</p>
+        <div id="defauts"></div>
+        <p class="aide" id="a-ailleurs" hidden></p>
+        <button type="button" id="sans-retouches" class="discret" hidden>Enlever toutes les retouches</button>
+      </fieldset>
+      <fieldset>
+        <legend>Garder avec la personne</legend>
+        <label for="nom-personne" class="champ">Prénom<input type="text" id="nom-personne" maxlength="60" autocomplete="off"></label>
+        <button type="button" id="garder-personne" class="plein">Enregistrer mesures et retouches</button>
+        <p class="aide" id="msg-personne" role="status">Elles reviendront dans tous ses vêtements, là où elles s'appliquent.</p>
+        <p class="aide">Ces corrections suivent les règles de coupe habituelles, mais n'ont pas encore été vérifiées sur un vêtement cousu. Refaites une toile après une grosse retouche.</p>
       </fieldset>
     </div>
 

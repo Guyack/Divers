@@ -1,6 +1,7 @@
 // Mise en page du patron à l'échelle 1 : une « planche » en cm, rendue en SVG (écran) ou en PDF.
 import { boite, unitaire } from './geom.js';
 import { GENRES, VETEMENTS, enBas, fmt } from './jupe.js';
+import { RETOUCHES } from './retouches.js';
 import { creerPdf } from './pdf.js';
 
 export const FORMATS = {
@@ -11,10 +12,11 @@ export const FORMATS = {
 const MARGE_PAGE = 1;
 
 /** Dessin d'une pièce : liste de traits et de textes en cm. */
-function dessiner(piece, infos, gros = 1) {
+function dessiner(piece, infos, gros = 1, avant = false) {
   const traits = [], textes = [];
   const t = (type, pts, ferme = false) => traits.push({ type, pts, ferme });
   t('coupe', piece.coupe, true);
+  if (avant && piece.avant) t('avant', piece.avant, true);
   t('couture', piece.couture, true);
   for (const q of piece.pinces) { t('pince', [q.A, q.T, q.B]); t('repere', [[q.T[0] - 0.3, q.T[1]], [q.T[0] + 0.3, q.T[1]]]); }
   for (const c of piece.crans) for (const k of c.double ? [-0.2, 0.2] : [0]) {
@@ -48,15 +50,16 @@ function dessiner(piece, infos, gros = 1) {
 const mesures = (p) => `${enBas(p.vetement) ? 'Taille' : `Poitrine ${fmt(p.poitrine)} · taille`} ${fmt(p.taille)} · hanches ${fmt(p.hanches)}`;
 
 function cartouche(patron) {
-  const p = patron.params, c = 10;
+  const p = patron.mesures, c = 10, retouches = Object.entries(patron.retouches).map(([k, v]) => `${RETOUCHES[k].cause.toLowerCase()} ${fmt(v)}`);
   const lignes = [`${VETEMENTS[p.vetement]} ${GENRES[p.genre].nom.toLowerCase()} sur mesure`, `${mesures(p)} · longueur ${fmt(p.longueur)} cm`,
     `Marges comprises : ${fmt(p.marge)} cm, milieu dos ${fmt(p.margeDos)} cm, ourlet ${fmt(p.ourlet)} cm`,
+    ...(retouches.length ? replier(`Retouches (cm) : ${retouches.join(', ')}`, 62) : []),
     'Trait plein : couper. Tirets : coudre.', 'Imprimer à 100 %, sans ajuster à la page.', 'Patron non testé : faire une toile avant de couper.'];
   return {
     traits: [{ type: 'coupe', ferme: true, pts: [[0, 0], [c, 0], [c, c], [0, c]] }],
     textes: [{ x: 1, y: 4.8, s: 'Carré témoin', c: 0.6 }, { x: 1, y: 5.8, s: '10 × 10 cm', c: 0.6 },
       ...lignes.map((s, i) => ({ x: 0, y: c + 1 + i * 0.75, s, c: i ? 0.42 : 0.65 }))],
-    b: { x0: 0, y0: 0, x1: 18, y1: 15.2, l: 18, h: 15.2 },
+    b: { x0: 0, y0: 0, x1: 18, y1: c + 0.7 + lignes.length * 0.75, l: 18, h: c + 0.7 + lignes.length * 0.75 },
   };
 }
 
@@ -70,10 +73,13 @@ function tournerDessin(d) { // quart de tour : (x, y) -> (-y, x)
 }
 
 /** Range les pièces par étagères dans une planche de largeur donnée. */
-export function planche(patron, largeur, avecCartouche = true, gros = 1) {
-  const p = patron.params;
+/** Coupe un texte entre les mots pour tenir sur la largeur du cartouche. */
+const replier = (s, n) => s.split(' ').reduce((l, m) => { if (l.length && (l.at(-1) + ' ' + m).length <= n) l[l.length - 1] += ' ' + m; else l.push(m); return l; }, []);
+
+export function planche(patron, largeur, avecCartouche = true, gros = 1, avant = false) {
+  const p = patron.mesures;
   const infos = [mesures(p)];
-  let blocs = [...(avecCartouche ? [cartouche(patron)] : []), ...patron.pieces.map((q) => dessiner(q, infos, gros))];
+  let blocs = [...(avecCartouche ? [cartouche(patron)] : []), ...patron.pieces.map((q) => dessiner(q, infos, gros, avant))];
   largeur = Math.max(largeur, ...blocs.map((d) => Math.min(d.b.l, d.b.h)));
   blocs = blocs.map((d) => (d.b.l > largeur ? tournerDessin(d) : d)).sort((a, b) => b.b.h - a.b.h);
   const etageres = [];
@@ -143,13 +149,13 @@ export function pdfPatron(patron, cle) {
   if (cle === 'a4') {
     const g = pdf.page(f.l, f.h);
     g.texte(1.5, 2.5, 'Plan d’assemblage', 0.8);
-    ['Imprimer à 100 %, puis vérifier le carré témoin de 10 cm.', 'Couper chaque page sur son cadre à droite et en bas,', 'puis coller sur la marge de la page suivante, cadre contre cadre.', 'Le plan des pages est en bas de cette feuille.'].forEach((s, i) => g.texte(1.5, 3.6 + i * 0.65, s, 0.42));
+    ['Imprimer à 100 %, puis vérifier le carré témoin de 10 cm.', 'Couper chaque page sur son cadre à droite et en bas,', 'puis coller sur la marge de la page suivante, cadre contre cadre.', 'Le plan des pages est à droite du carré témoin.'].forEach((s, i) => g.texte(1.5, 3.6 + i * 0.65, s, 0.42));
     const c = cartouche(patron);
     tracer(g, c, 1.5, 6.3, 1);
-    const k = Math.min(18 / (dec.cols * dec.l), 6.8 / (dec.rangs * dec.h));
-    for (const t of pl.traits) if (t.type === 'coupe') g.ligne(t.pts.map(([x, y]) => [1.5 + x * k, 21.7 + y * k]), { epaisseur: 0.03, ferme: true });
+    const gauche = 12.3, bas = 6.3, k = Math.min(7.2 / (dec.cols * dec.l), 10 / (dec.rangs * dec.h)); // à droite du carré témoin
+    for (const t of pl.traits) if (t.type === 'coupe') g.ligne(t.pts.map(([x, y]) => [gauche + x * k, bas + y * k]), { epaisseur: 0.03, ferme: true });
     for (const z of dec.pages) {
-      const [x, y, l, h] = [1.5 + z.x0 * k, 21.7 + z.y0 * k, dec.l * k, dec.h * k];
+      const [x, y, l, h] = [gauche + z.x0 * k, bas + z.y0 * k, dec.l * k, dec.h * k];
       g.ligne([[x, y], [x + l, y], [x + l, y + h], [x, y + h]], { epaisseur: 0.015, ferme: true, gris: 0.6 });
       g.texte(x + 0.1, y + 0.4, z.nom, 0.26);
     }
@@ -170,7 +176,7 @@ export function pdfPatron(patron, cle) {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export function svgPatron(patron, largeur) {
-  const pl = planche(patron, largeur, false, 1.9), n = (v) => v.toFixed(2);
+  const pl = planche(patron, largeur, false, 1.9, true), n = (v) => v.toFixed(2);
   const d = (t) => 'M' + t.pts.map((p) => `${n(p[0])} ${n(p[1])}`).join('L') + (t.ferme ? 'Z' : '');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${n(pl.l + 2)} ${n(pl.h + 2)}" role="img" aria-label="Pièces du patron">`
     + pl.traits.map((t) => `<path class="${t.type}" d="${d(t)}"/>`).join('')

@@ -1,4 +1,5 @@
 import { GENRES, VETEMENTS, fmt } from './jupe.js';
+import { RETOUCHES, nettoyerRetouches } from './retouches.js';
 import { MATIERES } from './outils.js';
 import { $, confirmer, enregistrer, esc, options } from './ecran.js';
 
@@ -10,7 +11,7 @@ export function monterCarnet(depot, app) {
   const racine = $('carnet');
   racine.innerHTML = `
   <section><h3>Projets</h3><p id="vide-projet">Les modèles enregistrés depuis l'onglet Modèle se rangent ici, avec leurs réglages et leurs notes.</p><div class="fiches" id="f-projet"></div></section>
-  <section><h3>Personnes</h3><p>Un jeu de mesures par personne, à rappeler d'un geste.</p><div class="fiches" id="f-personne"></div>
+  <section><h3>Personnes</h3><p>Un jeu de mesures et de retouches par personne, à rappeler d'un geste.</p><div class="fiches" id="f-personne"></div>
     <form class="ajout" data-ajout="personne"><label for="n-personne">Prénom<input type="text" id="n-personne" maxlength="60" required autocomplete="off"></label><button class="plein">Enregistrer les mesures en cours</button></form></section>
   <section><h3>Tissus</h3><p>Votre stock. Chaque tissu indique s'il suffit pour le modèle en cours.</p><div class="fiches" id="f-tissu"></div>
     <form class="ajout" data-ajout="tissu">
@@ -32,13 +33,14 @@ export function monterCarnet(depot, app) {
     projet: (i) => `<h4><i style="background:${coul(i.reglages?.couleur)}"></i>${esc(i.nom)}</h4><p>${esc(VETEMENTS[i.reglages?.vetement] ?? 'Jupe')} ${i.reglages?.genre === 'homme' ? 'homme' : 'femme'}, taille ${esc(fmt(+i.reglages?.taille || 0))}, ${esc(MATIERES[i.reglages?.tissu]?.nom.toLowerCase() ?? '')}</p>
       <label for="s-${esc(i.id)}">Avancement<select id="s-${esc(i.id)}" data-champ="statut" data-id="${esc(i.id)}">${options(STATUTS, i.statut)}</select></label>
       <label for="o-${esc(i.id)}">Notes<textarea id="o-${esc(i.id)}" rows="2" maxlength="4000" data-champ="notes" data-id="${esc(i.id)}">${esc(i.notes)}</textarea></label>${actions(i.id, ['ouvrir', 'Ouvrir'], ['retirer', 'Supprimer'])}`,
-    personne: (i) => `<h4>${esc(i.nom)}</h4><p>${GENRES[i.mesures?.genre === 'homme' ? 'homme' : 'femme'].nom}, poitrine ${esc(fmt(+i.mesures?.poitrine || 0))}, taille ${esc(fmt(+i.mesures?.taille || 0))}, hanches ${esc(fmt(+i.mesures?.hanches || 0))}</p>${actions(i.id, ['mesurer', 'Utiliser'], ['remplacer', 'Mettre à jour'], ['retirer', 'Supprimer'])}`,
+    personne: (i) => `<h4>${esc(i.nom)}</h4><p>${GENRES[i.mesures?.genre === 'homme' ? 'homme' : 'femme'].nom}, poitrine ${esc(fmt(+i.mesures?.poitrine || 0))}, taille ${esc(fmt(+i.mesures?.taille || 0))}, hanches ${esc(fmt(+i.mesures?.hanches || 0))}${retouches(i.mesures?.retouches)}</p>${actions(i.id, ['mesurer', 'Utiliser'], ['remplacer', 'Mettre à jour'], ['retirer', 'Supprimer'])}`,
     tissu: (i) => {
       const besoin = app.besoin(+i.laize), assez = besoin && besoin <= i.metrage * 100 + 0.5;
       return `<h4><i style="background:${coul(i.couleur)}"></i>${esc(i.nom)}</h4><p>${esc(MATIERES[i.matiere]?.nom ?? '')}, ${esc(fmt(+i.metrage || 0, 2))} m en ${esc(+i.laize || 0)} cm</p>
       <p><strong>${!besoin ? 'Trop étroit pour le modèle en cours' : assez ? 'Suffit pour le modèle en cours' : `Il manque ${fmt(besoin / 100 - i.metrage, 2)} m`}</strong></p>${actions(i.id, ['essayer', 'Essayer en 3D'], ...(assez ? [['utiliser', `Retirer ${fmt(besoin / 100, 2)} m`]] : []), ['retirer', 'Supprimer'])}`;
     },
   };
+  const retouches = (r) => { const l = Object.entries(nettoyerRetouches(r)); return l.length ? `<br>Retouches : ${l.map(([k, v]) => `${RETOUCHES[k].cause.toLowerCase()} ${fmt(v)} cm`).join(', ')}` : ''; };
   const coul = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#cccccc');
 
   const dernier = {};
@@ -81,7 +83,7 @@ export function monterCarnet(depot, app) {
     if (b.id === 'importer') $('fichier').click();
     if (!action || !i) return;
     if (action === 'ouvrir') app.ouvrir(i.reglages, i.nom);
-    if (action === 'mesurer') app.mesurer(i.mesures);
+    if (action === 'mesurer') app.prendre(i);
     if (action === 'remplacer' && confirmer(b)) depot.mettre({ id, mesures: app.mesures() });
     if (action === 'essayer') app.ouvrir({ tissu: i.matiere, couleur: i.couleur, laize: +i.laize });
     if (action === 'utiliser' && confirmer(b)) depot.mettre({ id, metrage: Math.max(0, Math.round(i.metrage * 100 - app.besoin(+i.laize)) / 100) });

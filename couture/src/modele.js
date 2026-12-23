@@ -1,6 +1,7 @@
 // Un vêtement complet : on trace le haut et le bas, puis on ajoute les détails choisis.
 import { longueur } from './geom.js';
 import { PATTE, colDebout, jambes, nettoyer, sansTaille, tracerBas } from './jupe.js';
+import { actives, corriger, nettoyerRetouches } from './retouches.js';
 import { tracerPantalon } from './pantalon.js';
 import { tracerCorsage, tracerLong } from './corsage.js';
 import { placerBoutons, quartVolant, tracerBande, tracerCol, tracerColDebout, tracerManche, tracerPatte, tracerPoches, tracerVolant } from './details.js';
@@ -38,11 +39,11 @@ function base(p) {
 }
 
 export function tracer(reglages) {
-  const p = nettoyer(reglages), laize = Number(reglages?.laize) || 140;
+  const mesures = { ...nettoyer(reglages), retouches: nettoyerRetouches(reglages?.retouches) }, p = corriger(mesures), laize = Number(reglages?.laize) || 140;
   // Le volant fait partie de la longueur demandée.
   const b = base({ ...p, longueur: p.longueur - p.volant }), { haut, bas } = b;
   const ajouts = [], boutons = [], traits = [], pieces = [...b.pieces, ...(b.details ?? [])], zone = bas.devant.zone;
-  const r = { params: p, lBas: p.longueur - p.volant, demis: b.demis, pieces, ceinture: !haut, biais: b.biais, chiffres: b.chiffres, ajouts, boutons, traits, principales: b.pieces.filter((q) => q.id !== 'ceinture') };
+  const r = { params: p, mesures, retouches: actives(mesures), lBas: p.longueur - p.volant, demis: b.demis, pieces, ceinture: !haut, biais: b.biais, chiffres: b.chiffres, ajouts, boutons, traits, principales: b.pieces.filter((q) => q.id !== 'ceinture') };
 
   if (haut && p.manche !== 'sans') { r.manche = tracerManche(p, haut.devant, haut.dos); pieces.push(...r.manche.pieces); }
   if (haut && colDebout(p)) { r.col = tracerColDebout(p, haut.devant, haut.dos); pieces.push(...r.col.pieces); }
@@ -74,6 +75,11 @@ export function tracer(reglages) {
     pieces.push(r.volant.piece);
     b.demis.push(...[bas.devant, bas.dos].map((q) => quartVolant(q.ourlet, p.ampleurVolant, p.volant, q.dos)));
     b.chiffres.tourBas = r.volant.tour;
+  }
+  // Le tracé d'avant retouches accompagne chaque pièce, pour voir ce qui a bougé.
+  if (Object.keys(r.retouches).length) {
+    const avant = tracer({ ...reglages, retouches: {} });
+    for (const q of pieces) { const o = avant.pieces.find((a) => a.id === q.id); if (o) q.avant = o.couture; }
   }
   return r;
 }
