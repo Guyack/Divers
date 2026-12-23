@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { FICHES, THEMES, BEAUFORT } from '../src/contenu.js';
 import * as M from '../src/moteur.js';
 import { creerDepot, fusionner } from '../src/depot.js';
+import { DOSSIERS, QUESTIONS, CAS, NIVEAUX } from '../src/dossiers.js';
+import * as P from '../src/modeles.js';
 
 const graine = (g) => () => (g = (g * 16807) % 2147483647) / 2147483647;
 
@@ -121,4 +123,49 @@ test('barbules et saisie', () => {
   assert.deepEqual(M.barbules(25), { fanions: 0, grandes: 2, petites: 1 });
   assert.equal(M.saisie('  Phase-Out '), 'phase out');
   assert.equal(M.saisie('don’t'), "don't");
+});
+
+test('cours : dossiers, questions et cas complets et reliés', () => {
+  const ids = DOSSIERS.map((d) => d.id), tous = [...QUESTIONS, ...FICHES].map((q) => q.id);
+  assert.equal(new Set(tous).size, tous.length);
+  for (const d of DOSSIERS) {
+    assert.ok(NIVEAUX.some(([k]) => k === d.niveau) && d.retenir.length >= 3 && d.sources.length, d.id);
+    assert.ok(d.corps.some((b) => b[0] === 'fig'), d.id);
+    assert.equal(QUESTIONS.filter((q) => q.cours === d.id).length, 4, d.id);
+    for (const s of d.sources) if (Array.isArray(s)) assert.ok(s[0] && s[1].startsWith('https://'), d.id);
+  }
+  for (const q of QUESTIONS) assert.ok(q.s && q.x && new Set([q.t, ...q.faux]).size === 3 && !/[_^]\{/.test(q.s), q.id);
+  for (const c of CAS) {
+    assert.ok(c.dossiers.every((d) => ids.includes(d)) && c.bilan && c.contexte, c.id);
+    for (const e of c.etapes) { assert.equal(e.options.filter((o) => o[1]).length, 1, c.id); assert.ok(e.options.every((o) => o[2]) && new Set(e.options.map((o) => o[0])).size === 3, c.id); }
+  }
+  for (const h of [...ids.map((i) => 'dossier-' + i), ...CAS.map((c) => 'cas-' + c.id)]) assert.match(h, /^[a-z0-9-]+$/);
+});
+
+const proche = (a, b, e) => assert.ok(Math.abs(a - b) <= e, `${a} au lieu de ${b}`);
+test('modèles : les chiffres cités dans le cours', () => {
+  proche(P.geostrophique(1, 48), 7.7, 0.05);
+  assert.ok(P.alpha(0.03, -0.02) < 0.1 && P.alpha(0.03, 0.02) > 0.4); proche(P.alpha(0.03, 0), 1 / 7, 0.02);
+  const v = (h) => Math.hypot(...P.inertie(h)), t = P.suite(0, 12, 121).sort((a, b) => v(b) - v(a))[0];
+  proche(t, 6, 0.2); assert.ok(v(t) > 14);
+  proche((2 * Math.PI) / P.coriolis(48) / 3600, 16, 0.2); proche((2 * Math.PI) / P.coriolis(30) / 3600, 24, 0.2);
+  proche(P.thermique([5, 8], 1, 180).cisaillement, 3.2, 0.1); assert.ok(P.thermique([5, 8], 1, 180).advection > 0);
+  // Cas « advection » : 230°/10 m/s puis 260°/14 m/s donnent 0,8 K/h.
+  proche(3.1e-6 * 10 * 14 * Math.sin(P.rad(30)) * 3600, 0.8, 0.03);
+});
+
+test('VAD : vent exact sans bruit, biais de relief indépendant de l’élévation, quadrant mal conditionné', () => {
+  for (const elev of [50, 60, 75]) {
+    const a = P.ajuster(P.balayer({ v: 12, dir: 305, w: -0.7, elev }), elev);
+    proche(a.vit, 12, 1e-6); proche(a.dir, 305, 1e-6); proche(a.w, -0.7, 1e-6);
+    const b = P.ajuster(P.balayer({ v: 10, dir: 270, gradW: -0.008, elev, h: 100 }), elev);
+    proche(b.vit, 9.2, 1e-6); proche(b.residu, 0, 1e-6);
+  }
+  const ec = (secteur) => { const a = P.ajuster(P.balayer({ v: 10, dir: 240, bruit: 0.4, secteur }), 75); return Math.abs(a.vit - 10); };
+  assert.ok(ec(90) > 5 * ec(360));
+});
+
+test('spectre : la vitesse est retrouvée à bon CNR, perdue dans le bruit', () => {
+  for (const x of [-20, 0, 15]) proche(P.spectre(x, -18).estime, x, 0.6);
+  assert.ok(Math.abs(P.spectre(12, -35).estime - 12) > 1.5);
 });

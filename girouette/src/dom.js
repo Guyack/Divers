@@ -1,3 +1,5 @@
+/** Espace insécable entre un nombre et son unité, et dans les milliers. */
+export const unites = (t) => t.replace(/(\d) (?=(?:\d{3}|m\/s|m|km|h|s|ns|K|K\/h|dB|hPa|MHz|kHz|THz|Hz|min|nœuds|minutes|mètres|%)(?![\p{L}\d]))/gu, '$1\u00a0').replace(/([=−]) (?=[−\d\p{L}])/gu, '$1\u00a0');
 /** Crée un élément. Le texte passe toujours par des nœuds texte, jamais par du HTML. */
 export function el(nom, attrs, ...enfants) {
   const [tag, ...classes] = nom.split('.'), e = document.createElement(tag || 'div');
@@ -8,7 +10,7 @@ export function el(nom, attrs, ...enfants) {
     else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v);
   }
   // Espaces insécables du français, sauf dans les boutons, dont le texte sert à comparer les réponses.
-  const texte = (c) => (typeof c === 'string' && tag !== 'button' ? c.replace(/ ([:;?!»])/g, '\u00a0$1').replace(/« /g, '«\u00a0') : c);
+  const texte = (c) => (typeof c === 'string' && tag !== 'button' ? unites(c).replace(/ ([:;?!»])/g, '\u00a0$1').replace(/« /g, '«\u00a0') : c);
   e.append(...enfants.flat().filter((c) => c != null && c !== false).map(texte));
   return e;
 }

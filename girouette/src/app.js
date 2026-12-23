@@ -4,10 +4,11 @@ import { FICHES, THEMES } from './contenu.js';
 import { creerDepot, brancherClaude } from './depot.js';
 import { JEUX } from './jeux.js';
 import { sceneVents } from './scenes.js';
+import { creerCours } from './cours.js';
 
 const $ = (id) => document.getElementById(id), page = $('page'), fenetre = $('fenetre');
 let stock; try { stock = localStorage; } catch { /* stockage refusé */ }
-const depot = creerDepot(stock);
+const depot = creerDepot(stock), cours = creerCours(depot, page);
 const toutes = () => [...FICHES, ...depot.fiches()];
 const faitesLe = (d) => Object.values(depot.progres.jours[d] ?? {});
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
@@ -28,6 +29,8 @@ function accueil() {
   page.replaceChildren(
     el('div.ouverture', null, sceneVents(M.jour()), el('div.large', null, el('h1', null, 'Girouette'), el('p', { id: 'resume' }, resume()))),
     el('div.large', { style: 'padding-top:20px' }, el('button.principal', { style: 'width:100%', onclick: () => lancer(j, 'tout') }, `${faits.length ? 'Continuer' : 'Commencer'} : ${JEUX[j].nom}`)),
+    el('section.large', null, el('h2', null, 'Cours : le vent'), el('ul.jeux', null, el('li', null, el('a', { href: `#${cours.prochain() ? `dossier-${cours.prochain().id}` : 'cours'}` }, el('b', null, cours.prochain()?.titre ?? 'Reprendre le cours'), el('small', null, cours.prochain() ? 'À lire' : ''), el('span', null, cours.prochain()?.but ?? 'Tous les dossiers sont faits'))),
+      el('li', null, el('a', { href: '#cours' }, el('b', null, 'Dossiers et études de cas'), el('small'), el('span', null, cours.avance()))))),
     el('section.large', null, el('h2', null, 'Exercices'), el('ul.jeux', null, ordre.map((id) => {
       const g = JEUX[id], r = depot.progres.records[id];
       return el('li', null, el('button', { onclick: () => (g.sujet ? choisirSujet(id) : lancer(id, 'tout')) }, el('b', null, g.nom), faits.includes(id) ? el('small.fait', null, 'Fait') : el('small', null, r > 0 ? `Record ${r}` : ''), el('span', null, g.but)));
@@ -151,14 +154,16 @@ function afficher() {
   const h = location.hash.slice(1), jeu = h.startsWith('jeu-') && JEUX[h.slice(4)] ? h.slice(4) : null;
   partie++; if (fenetre.open && !brouillon) fenetre.close();
   $('menu').hidden = !!jeu;
-  for (const a of $('menu').children) if (a.hash === (h === 'fiches' ? '#fiches' : '#jouer')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-  if (jeu) jouer(jeu); else if (h === 'fiches') fiches(); else accueil();
+  const lu = !jeu && cours.ouvrir(h), actif = lu ? '#cours' : h === 'fiches' ? '#fiches' : '#jouer';
+  for (const a of $('menu').children) if (a.hash === actif) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  if (jeu) jouer(jeu); else if (h === 'fiches') fiches(); else if (!lu) accueil();
   scrollTo({ top: 0 });
 }
 addEventListener('hashchange', afficher);
 depot.abonner(() => { // arrivée d'un autre appareil, fiche modifiée : on retouche sans tout redessiner
   if ($('resume')) { $('resume').textContent = resume(); $('sujets').replaceChildren(...sujets()); }
   if ($('liste')) lister($('liste'));
+  if ($('sommaire')) cours.sommaire();
 });
 const chaud = window.claude?.hot;
 chaud?.snapshot?.(() => ({ sujet, filtre, brouillon }));

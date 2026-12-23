@@ -1,6 +1,14 @@
 # Girouette
 
-Six exercices courts, sur téléphone, pour apprendre trois sujets : la météorologie et la physique du vent, l'anglais avancé, les grandes époques de l'histoire.
+Application pour téléphone : un cours approfondi sur le vent et six exercices courts sur trois sujets (le vent, l'anglais avancé, les grandes époques de l'histoire).
+
+## Cours : le vent
+
+- **12 dossiers** en trois niveaux : fondamentaux, mesure lidar, interprétation et prévision. Chacun a une figure à manipuler, des points à retenir, quatre questions de contrôle et ses sources.
+- **8 études de cas** sur données simulées : une situation, un graphique, trois décisions commentées.
+- Les questions de contrôle reviennent en révision, avec les mêmes délais que les fiches.
+
+## Exercices
 
 - **État de la mer** : estimer la force Beaufort d'après la mer, un chalutier de 20 m donnant l'échelle.
 - **Isobares** : direction du vent dans les deux hémisphères, point le plus venté, lecture des barbules.
@@ -28,6 +36,9 @@ Puis ouvrir http://localhost:8080. Tests (Node 22 ou plus) : `npm test`
 | Fichier | Rôle |
 |---|---|
 | `src/contenu.js` | Toutes les fiches de départ. Ne pas renommer les identifiants : la mémoire de révision s'y accroche |
+| `src/dossiers.js` | Textes du cours, questions de contrôle, études de cas. Identifiants à ne pas renommer |
+| `src/modeles.js` | Calculs des figures : géostrophie, couche de surface, VAD, inertie, vent thermique |
+| `src/figures.js`, `src/cours.js` | Figures interactives et écrans du cours |
 | `src/moteur.js` | Révision espacée, choix des questions, calcul de la carte météo |
 | `src/depot.js` | Progrès et fiches personnelles, synchronisation |
 | `src/jeux.js` | Les six exercices |
@@ -36,6 +47,8 @@ Puis ouvrir http://localhost:8080. Tests (Node 22 ou plus) : `npm test`
 
 ## Limites connues
 
+- Cours : les articles cités n'ont été consultés que par leurs résumés et extraits. Les ouvrages de référence (Stull, Holton et Hakim) sont cités de mémoire. À vérifier avant un usage professionnel.
+- Cours : toutes les données des figures et des cas sont simulées par des formules simples.
 - Les fiches ont été écrites de mémoire puis relues, sans vérification une par une dans une source.
 - La hauteur des vagues suit l'échelle de Beaufort ; leur longueur est raccourcie pour rester lisible.
 - Les cartes, y compris celle de l'accueil, sont inventées : ce n'est pas la météo du jour.
