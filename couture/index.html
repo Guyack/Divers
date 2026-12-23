@@ -99,6 +99,13 @@
       <fieldset>
         <legend>Imprimé</legend>
         <div class="etoffes" id="motifs"></div>
+        <div id="photo-tissu" hidden>
+          <label class="ligne" for="photo-cm">Largeur photographiée (cm)<input type="number" inputmode="decimal" id="photo-cm" min="2" max="200" step="any"></label>
+          <div class="choix"><button type="button" id="photo-changer">Changer</button><button type="button" id="photo-retirer">Retirer</button></div>
+          <p class="aide">Photographiez le tissu à plat, droit-fil vers le haut, sans ombre portée. L'application garde le carré du milieu.</p>
+        </div>
+        <input type="file" id="photo-fichier" accept="image/*" hidden>
+        <p class="aide" id="msg-photo" role="status" hidden></p>
         <div data-si="imprime"><h3>Taille du motif</h3><div class="choix" id="echelles"></div></div>
       </fieldset>
       <fieldset data-si="parties">

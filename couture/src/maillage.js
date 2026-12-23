@@ -129,8 +129,12 @@ export function mailler(patron, corps, pas = 2) {
 
   // Jupe : départ en cône, chaque hauteur a déjà sa vraie largeur, donc le tissu ne se froisse pas.
   const tHanche = p.hanches + p.aisanceHanches, tourTaille = patron.chiffres.tourTaille, tourBas = bas.reduce((s, q) => s + 2 * longueurBord(bordDe(q, 'ourlet')), 0);
+  // Froncé : la jupe part moins ouverte, l'ampleur est rangée en plis réguliers.
+  const ondes = bas[0].fronce ? Math.max(3, Math.round(tHanche / 4 / 6.5)) : 0, tourCone = ondes ? Math.max(tHanche, tourBas * 0.7) : tourBas;
+  /** Amplitude d'un pli de longueur l qui absorbe f fois sa largeur en tissu. */
+  const godet = (l, f) => (l * 1.43 * Math.sqrt(Math.max(0, f * f - 1))) / 2 / Math.PI;
   const libre = lBas - p.hautHanches, rh = corps.section(-p.hautHanches);
-  const pente = Math.min(0.92, Math.max(0, tourBas - tHanche) / (2 * Math.PI) / libre);
+  const pente = Math.min(0.92, Math.max(0, tourCone - tHanche) / (2 * Math.PI) / libre);
   const cone = (angle, y) => {
     const s = Math.max(0, -y - p.hautHanches), t = s / libre;
     if (!s) {
@@ -161,8 +165,8 @@ export function mailler(patron, corps, pas = 2) {
     const xi = dedans(q), t = Math.min(1, Math.max(0, (x - xi) / Math.max(1, dehors(q) - xi))), tour = jupe.reduce((s, d) => s + dehors(d) - dedans(d), 0), h = -y - descente;
     const u = (t * Math.PI) / 2, S = corps.surface(Math.max(h, -p.montant), q.dos ? Math.PI - u : u, Math.max(1.04, (2 * tour) / corps.tour(Math.max(h, -p.montant))));
     const hj = Math.min(h, -p.montant - 0.01), tj = y < p.montant ? jupe.reduce((s, d) => s + d.cuisse, 0) : tour;
-    const R = Math.max(corps.jambe.rayon(hj) + 0.35, tj / 2 / Math.PI), cx = Math.max(corps.jambe.cx(hj), R + 0.15);
-    const J = [cx - Math.cos(t * Math.PI) * R, Math.sin(t * Math.PI) * R * (q.dos ? -1 : 1)], w = Math.min(1, Math.max(0, (y - p.hautHanches) / (p.montant - p.hautHanches)));
+    const R = Math.max(corps.jambe.rayon(hj) + 0.35, tj / 2 / Math.PI), [ea, eb] = corps.jambe.forme(hj), cx = Math.max(corps.jambe.cx(hj), R * ea + 0.15);
+    const J = [cx - Math.cos(t * Math.PI) * R * ea, Math.sin(t * Math.PI) * R * eb * (q.dos ? -1 : 1)], w = Math.min(1, Math.max(0, (y - p.hautHanches) / (p.montant - p.hautHanches)));
     return [S[0] * (1 - w) + J[0] * w, h, S[1] * (1 - w) + J[1] * w];
   };
   const jupes = jupe.map((q, k) => {
@@ -188,7 +192,8 @@ export function mailler(patron, corps, pas = 2) {
       uv[i] = [u / voisins[i].size, v / voisins[i].size];
     }
     return [1, -1].map((s) => poser(m, 'jupe', q.dos, s, (_, i) => {
-      const [x, y, z] = cone(q.dos ? Math.PI - (uv[i][0] * Math.PI) / 2 : (uv[i][0] * Math.PI) / 2, uv[i][1]), f = q.fronce ? 1 + 0.035 * Math.sin(uv[i][0] * 40) * Math.min(1, -uv[i][1] / 8) : 1;
+      const [x, y, z] = cone(q.dos ? Math.PI - (uv[i][0] * Math.PI) / 2 : (uv[i][0] * Math.PI) / 2, uv[i][1]), r = Math.hypot(x, z), tour = 2 * Math.PI * r;
+      const f = q.fronce ? 1 + (godet(tour / 4 / ondes, tourBas / tour) * Math.min(1, -uv[i][1] / 5) * (1 + Math.cos(2 * Math.PI * ondes * uv[i][0]))) / r : 1;
       return [x * f, y, z * f];
     }));
   });
@@ -222,8 +227,9 @@ export function mailler(patron, corps, pas = 2) {
     vols = volants.map((q, k) => {
       const m = mailleDemi(q, { haut: ourlets[k], cote: cv, milieu: cv.map((v) => 1 - v).reverse() }, pas);
       return [1, -1].map((s) => poser(m, 'volant', q.dos, s, ([x, y]) => {
-        const a = (x / q.l) * (Math.PI / 2), t = q.dos ? Math.PI - a : a, w = 1 + (0.03 + 0.012 * y) * Math.min(1, y / 4) * (1 + 0.5 * Math.sin((x / q.l) * 40));
+        const a = (x / q.l) * (Math.PI / 2), t = q.dos ? Math.PI - a : a, quart = q.l / p.ampleurVolant, nb = Math.max(2, Math.round(quart / 6.5));
         const [u, h, z] = jupe.length ? cone(t, -lBas) : enveloppe(bas[k], (x / q.l) * largeurA(bas[k], lBas - 1), lBas - 1, -lBas);
+        const w = 1 + (0.006 * y + (godet(quart / nb, p.ampleurVolant) * Math.min(1, y / 5) * (1 + Math.cos((2 * Math.PI * nb * x) / q.l))) / Math.hypot(u, z));
         return [u * w, h - y * 0.96, z * w];
       }, [0, -lBas - 5]));
     });
@@ -361,7 +367,16 @@ export function mailler(patron, corps, pas = 2) {
   }
   for (let k = 0; k < cpt.length; k++) for (let c = 0; c < 3; c++) x[3 * k + c] /= cpt[k];
 
-  // Triangles, arêtes (longueur au repos lue sur le patron) et plis entre triangles voisins.
+  if (tombant) tombant.bord = tombant.bord.map((g) => 3 * particule[g]);
+  // La ceinture s'arrête là où le corps la remplit.
+  let retenue = 0;
+  while (retenue > corps.retenue && corps.tour(retenue) + 0.75 < patron.chiffres.tourTaille) retenue -= 0.25;
+  return tisser({ pas, finesse: 1, retenue: Math.max(corps.retenue, retenue - 1), tombant, ajouts, boutons, surpiqures, positions: Float64Array.from(x), particule, pieces });
+}
+
+/** Triangles, arêtes (longueur au repos lue sur le patron) et plis entre triangles voisins. */
+function tisser(m) {
+  const { pieces, particule } = m;
   const tris = [], triPlat = [], aretes = new Map();
   for (const pc of pieces) { pc.debut = 3 * triPlat.length; for (const t of pc.tris) {
     // Orientation : normale vers l'extérieur du vêtement.
@@ -397,17 +412,67 @@ export function mailler(patron, corps, pas = 2) {
       plis.push({ i: o.opp[0].k, j: o.opp[1].k, l: Math.hypot(c[0][0] - c[1][0], c[0][1] + c[1][1]), ceinture: o.ceinture });
     }
   }
-  const taille = [...new Set(bandes.flatMap(({ b, larg }) => Array.from({ length: larg }, (_, i) => 3 * particule[b.base + i])))];
+  const taille = [...new Set(pieces.filter((q) => q.nom === 'ceinture').flatMap((q) => q.lignes[0].map((i) => 3 * particule[q.base + i])))];
   // Une couture et ses marges se plient moins que le tissu seul : on la raidit dans sa longueur.
   const raides = new Map();
   for (const pc of pieces) for (const nom of ['cote', 'entrejambe']) {
     const b = pc.bord?.[nom];
-    if (b) for (const saut of [2, 5]) for (let i = 0; i + saut < b.length; i++) {
+    if (b) for (const saut of [2 * m.finesse, 5 * m.finesse]) for (let i = 0; i + saut < b.length; i++) {
       const u = particule[pc.base + b[i]], w = particule[pc.base + b[i + saut]], cle = Math.min(u, w) * 1e6 + Math.max(u, w), l = dist(pc.pts[b[i]], pc.pts[b[i + saut]]), o = raides.get(cle);
       if (o) { o.l = (o.l * o.nb + l) / (o.nb + 1); o.nb++; } else raides.set(cle, { i: u, j: w, l, nb: 1, couture: true });
     }
   }
   plis.push(...raides.values());
-  if (tombant) tombant.bord = tombant.bord.map((g) => 3 * particule[g]);
-  return { taille, tombant, ajouts, boutons, surpiqures, positions: Float64Array.from(x), particule, pieces, tris, triPlat, liens, plis };
+  return Object.assign(m, { taille, tris, triPlat, liens, plis });
+}
+
+/** Coupe chaque triangle en quatre, à partir du vêtement déjà tombé (positions x). */
+export function raffiner(m, x) {
+  const milieux = new Map(), pos = Array.from(x), particule = [], anciens = new Map(), pieces = [];
+  const milieu = (a, b) => {
+    const cle = a < b ? a * 1e6 + b : b * 1e6 + a;
+    let k = milieux.get(cle);
+    if (k === undefined) { milieux.set(cle, (k = pos.length / 3)); for (let c = 0; c < 3; c++) pos.push((x[3 * a + c] + x[3 * b + c]) / 2); }
+    return k;
+  };
+  for (const pc of m.pieces) {
+    const base = particule.length, pts = pc.pts.map((p) => p), mil = new Map(), cousu = new Map(), P = (i) => m.particule[pc.base + i], tris = [];
+    pc.pts.forEach((_, i) => particule.push(P(i)));
+    const entre = (i, j) => {
+      const cle = i < j ? i * 1e6 + j : j * 1e6 + i;
+      let k = mil.get(cle);
+      if (k !== undefined) return k;
+      mil.set(cle, (k = pts.length));
+      pts.push([(pts[i][0] + pts[j][0]) / 2, (pts[i][1] + pts[j][1]) / 2]);
+      const a = P(i), b = P(j), g = a === b ? a : milieu(a, b);
+      particule.push(g); cousu.set(g, k);
+      return k;
+    };
+    for (const [i, j, k] of pc.tris) { const a = entre(i, j), b = entre(j, k), c = entre(k, i); tris.push([i, a, c], [a, j, b], [c, b, k], [a, b, c]); }
+    // Une suite de points de bord reçoit ses milieux ; au passage d'une pince, on suit la couture.
+    const suivre = (l) => Object.assign(l.flatMap((i, q) => {
+      if (!q) return [i];
+      const j = l[q - 1], k = mil.get(i < j ? i * 1e6 + j : j * 1e6 + i) ?? (P(i) === P(j) ? undefined : cousu.get(milieu(P(i), P(j))));
+      return k === undefined ? [i] : [k, i];
+    }), l.nom ? { nom: l.nom } : {});
+    const n = { ...pc, base, pts, tris, bord: Object.fromEntries(Object.entries(pc.bord).map(([c, l]) => [c, suivre(l)])), lignes: pc.lignes.map(suivre) };
+    anciens.set(pc, n); n.source = { pc, entre }; pieces.push(n);
+  }
+  // Un point posé dans un triangle retombe dans l'un des quatre petits.
+  const placer = ([a, b, c, u, v, w]) => {
+    const n = pieces.find((q) => a >= q.source.pc.base && a < q.source.pc.base + q.source.pc.pts.length), o = n.source.pc.base, [i, j, k] = [a - o, b - o, c - o], B = n.base, { entre } = n.source;
+    const ij = entre(i, j), jk = entre(j, k), ki = entre(k, i);
+    if (u >= 0.5) return [B + i, B + ij, B + ki, 2 * u - 1, 2 * v, 2 * w];
+    if (v >= 0.5) return [B + ij, B + j, B + jk, 2 * u, 2 * v - 1, 2 * w];
+    if (w >= 0.5) return [B + ki, B + jk, B + k, 2 * u, 2 * v, 2 * w - 1];
+    return [B + jk, B + ki, B + ij, 1 - 2 * u, 1 - 2 * v, 1 - 2 * w];
+  };
+  const r = {
+    pas: m.pas / 2, retenue: m.retenue, finesse: 2 * m.finesse, pieces,
+    tombant: m.tombant && { ...m.tombant, bord: m.tombant.bord.flatMap((a, q, t) => (q ? [3 * milieu(t[q - 1] / 3, a / 3), a] : [a])) },
+    ajouts: m.ajouts.map((a) => ({ ...a, pc: anciens.get(a.pc), lies: a.lies.map(placer), contour: a.contour.map(placer) })),
+    boutons: m.boutons.map(placer), surpiqures: m.surpiqures.map((l) => l.map(placer)),
+  };
+  for (const n of pieces) delete n.source;
+  return tisser(Object.assign(r, { particule: Int32Array.from(particule), positions: Float64Array.from(pos) }));
 }

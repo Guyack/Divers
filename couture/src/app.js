@@ -1,7 +1,7 @@
 import { BORNES, CHOIX, DEFAUT, GENRES, POSSIBLE, TISSU_CONSEILLE, VETEMENTS, colDebout, court, depart, enBas, fmt, jambes, mesuresStandard, nettoyer, permis, sansTaille } from './jupe.js';
 import { PARTIES, partiesPossibles, tracer } from './modele.js';
 import { creerCorps } from './corps.js';
-import { mailler } from './maillage.js';
+import { mailler, raffiner } from './maillage.js';
 import { creerSimulation } from './simulation.js';
 import { COULEURS, ECHELLES, MOTIFS, TISSUS, echantillon } from './tissus.js';
 import { FORMATS, pdfPatron, svgPatron } from './impression.js';
@@ -11,6 +11,7 @@ import { brancherClaude, creerDepot } from './depot.js';
 import { monterOutils } from './page-outils.js';
 import { monterCarnet } from './page-carnet.js';
 import { $, confirmer, enregistrer, esc } from './ecran.js';
+import { mesurerPhoto, oublierPhoto, photo, prendrePhoto, retrouverPhoto } from './photo.js';
 import { RETOUCHES, ZONES, actives, croquis, nettoyerRetouches } from './retouches.js';
 import { creerVue } from './vue3d.js';
 
@@ -21,13 +22,13 @@ const FORMES = { Droite: lisse(0, 20), Trapèze: lisse(12), Évasée: lisse(34),
 const SI = {
   ...POSSIBLE, haut: (p) => !enBas(p.vetement), ceinture: (p) => enBas(p.vetement), jambes: (p) => jambes(p.vetement), jupes: (p) => !jambes(p.vetement), largeurBas: (p) => jambes(p.vetement),
   decolleteDevant: (p) => !colDebout(p), decolleteDos: (p) => !colDebout(p), echancrure: (p) => !colDebout(p), colFerme: (p) => p.ouverture !== 'devant',
-  imprime: (p) => p.motif !== 'uni', parties: () => partiesPossibles(patron).length > 0,
+  imprime: (p) => !['uni', 'photo'].includes(p.motif), parties: () => partiesPossibles(patron).length > 0,
   evasement: (p) => p.bas !== 'fronce' && !jambes(p.vetement), fronces: (p) => p.bas === 'fronce',
   ampleurVolant: (p) => p.volant > 0, longueurManche: (p) => p.manche !== 'sans', longDevant: (p) => p.ouverture === 'devant' && !court(p.vetement),
 };
 const JAMBES = { pantalon: { Étroites: 34, Droites: 40, Larges: 56 }, short: { Étroites: 56, Droites: 64, Larges: 74 } };
 const ETOFFE = { couleur: '#0f5c66', couleur2: '#fbf9f4', couleurContraste: '#e6b3b0', couleurBouton: '#fbf9f4' };
-const CIBLES = { couleur: ['Tissu', () => true], couleur2: ['Motif', () => etat.motif !== 'uni'], couleurContraste: ['Contraste', () => contrastes().length > 0], couleurBouton: ['Boutons', () => patron.boutons.length > 0] };
+const CIBLES = { couleur: ['Tissu', () => true], couleur2: ['Motif', () => SI.imprime(etat)], couleurContraste: ['Contraste', () => contrastes().length > 0], couleurBouton: ['Boutons', () => patron.boutons.length > 0] };
 /** auto : la matière suit le vêtement tant que la personne n'en a pas choisi une. */
 const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline', auto: true, retouches: {}, motif: 'uni', echelle: '1', contraste: [], ...ETOFFE, laize: '140', sens: false };
 /** Vêtements d'une même famille : on garde les manches, le col et la longueur en passant de l'un à l'autre. */
@@ -48,7 +49,7 @@ const garder = () => { try { localStorage.setItem(CLE, JSON.stringify(etat)); } 
 function valider(e) {
   const r = { ...DEPART, ...nettoyer({ ...DEPART, ...e }) };
   if (Object.hasOwn(TISSUS, e.tissu)) r.tissu = e.tissu;
-  if (Object.hasOwn(MOTIFS, e.motif)) r.motif = e.motif;
+  if (Object.hasOwn(MOTIFS, e.motif) && (e.motif !== 'photo' || photo)) r.motif = e.motif;
   for (const k in ETOFFE) if (/^#[0-9a-f]{6}$/i.test(e[k])) r[k] = e[k];
   if (Object.hasOwn(ECHELLES, e.echelle)) r.echelle = String(e.echelle);
   r.contraste = Array.isArray(e.contraste) ? Object.keys(PARTIES).filter((k) => e.contraste.includes(k)) : [];
@@ -58,12 +59,13 @@ function valider(e) {
   r.sens = e.sens === true;
   return r;
 }
+await retrouverPhoto();
 // Le patron existe avant tout affichage : le carnet s'en sert dès l'ouverture.
 let etat = valider(enregistre()), patron = tracer(etat), plan, plan2;
 const contrastes = () => { const p = partiesPossibles(patron); return etat.contraste.filter((k) => p.includes(k)); };
 function planifier() { const r = plansDeCoupe(patron, +etat.laize, etat.sens, contrastes()); plan = r.contraste || !r.coupes ? r.principal : null; plan2 = r.contraste; }
 planifier();
-let corps, maille, sim, vue, attente, carnet;
+let corps, maille, sim, effort = 0, avant = 0, vue, attente, carnet;
 let cible = 'couleur', tension = false, onglet = '3d', page = 'modele', reveil = true;
 
 // Construction des champs.
@@ -92,13 +94,14 @@ let echAttente, echVu = '';
 function echantillons() {
   clearTimeout(echAttente);
   echAttente = setTimeout(() => {
-    const o = { tissu: etat.tissu, motif: etat.motif, couleur: etat.couleur, couleur2: etat.couleur2, echelle: +etat.echelle }, cle = JSON.stringify(o) + $('r-tissu').hidden;
+    const o = { tissu: etat.tissu, motif: etat.motif, couleur: etat.couleur, couleur2: etat.couleur2, echelle: +etat.echelle }, cle = JSON.stringify(o) + photo?.moyenne + photo?.cm +  $('r-tissu').hidden;
     if (cle === echVu) return;
     echVu = cle;
     $('pastille').style.backgroundImage = `url(${echantillon(o, 40, 6)})`;
     if ($('r-tissu').hidden) return;
     for (const b of $('matieres').children) b.firstChild.style.backgroundImage = `url(${echantillon({ ...o, motif: 'uni', tissu: b.dataset.tissu }, 160, 4)})`;
-    for (const b of $('motifs').children) b.firstChild.style.backgroundImage = `url(${echantillon({ ...o, motif: b.dataset.motif, echelle: 1 }, 160, b.dataset.motif === 'uni' ? 4 : 9)})`;
+    for (const b of $('motifs').children) b.firstChild.style.backgroundImage = `url(${echantillon({ ...o, motif: b.dataset.motif, echelle: 1 }, 160, b.dataset.motif === 'uni' ? 4 : b.dataset.motif === 'photo' ? Math.min(12, photo?.cm ?? 4) : 9)})`;
+    for (const b of $('motifs').children) b.classList.toggle('vide', b.dataset.motif === 'photo' && !photo);
   }, 60);
 }
 
@@ -131,6 +134,8 @@ function afficher() {
   presser('[data-echelle]', (b) => b.dataset.echelle === etat.echelle);
   presser('[data-genre]', (b) => b.dataset.genre === etat.genre);
   presser('[data-jambe]', (b) => JAMBES[etat.vetement]?.[b.dataset.jambe] === etat.largeurBas);
+  $('photo-tissu').hidden = etat.motif !== 'photo';
+  if (photo && document.activeElement !== $('photo-cm')) $('photo-cm').value = photo.cm;
   $('libre').value = etat[cible];
   $('n-couleur').textContent = Object.keys(COULEURS).find((n) => COULEURS[n] === etat[cible].toLowerCase())?.replace(/^/, '(').replace(/$/, ')') ?? '';
   $('a-maille').hidden = etat.vetement !== 'tshirt' || TISSUS[etat.tissu].etire > 0;
@@ -207,13 +212,18 @@ const dessins = {
 
 function habiller() { vue?.habiller({ ...Object.fromEntries(Object.keys(ETOFFE).map((k) => [k, etat[k]])), tissu: etat.tissu, matiere: TISSUS[etat.tissu], motif: etat.motif, echelle: +etat.echelle, contraste: contrastes() }); reveil = true; }
 
+function coudre3d() {
+  sim = creerSimulation(maille, corps, TISSUS[etat.tissu]);
+  effort = 0;
+  vue.poser(corps, maille, patron);
+  vue.tension(tension);
+}
+
 function recoudre() {
   if (!vue) return;
   corps = creerCorps(patron.params);
-  maille = mailler(patron, corps, patron.chiffres.tourBas > 260 ? 2.4 : 2);
-  sim = creerSimulation(maille, corps, TISSUS[etat.tissu]);
-  vue.poser(corps, maille, patron);
-  vue.tension(tension);
+  maille = mailler(patron, corps, patron.chiffres.tourBas > 260 ? 3 : 2.6);
+  coudre3d();
   reveil = true;
   $('etat').textContent = 'Le tissu se met en place…';
 }
@@ -266,10 +276,11 @@ const form = $('reglages');
 form.addEventListener('submit', (e) => e.preventDefault());
 form.addEventListener('input', (e) => {
   const c = e.target, k = c.id;
-  if (k === 'nom-projet' || k === 'nom-personne') return;
+  if (k === 'nom-projet' || k === 'nom-personne' || k === 'photo-fichier') return;
+  if (k === 'photo-cm') { const v = parseFloat(c.value); if (v >= 2 && v <= 200) { direPhoto(mesurerPhoto(v)); recolorer({}); } return; }
   if (c.dataset.retouche) { changer({ retouches: { ...etat.retouches, [c.dataset.retouche]: +c.value } }); return; }
   if (k === 'standard') { if (c.value) changer(mesuresStandard(+c.value, etat.genre)); return; }
-  if (k === 'libre') { recolorer({ [cible]: c.value }); return; }
+  if (k === 'libre') { recolorer(teindre(c.value)); return; }
   if (k === 'personne') { const p = depot.lire(c.value); if (p) prendre(p); return; }
   if (c.type === 'number') { // on attend une valeur complète et plausible
     const v = parseFloat(c.value);
@@ -278,7 +289,7 @@ form.addEventListener('input', (e) => {
   } else if (k in DEFAUT) changer({ [k]: +c.value });
   else { changer({ [k]: c.type === 'checkbox' ? c.checked : c.value }, false); habiller(); }
 });
-form.addEventListener('change', (e) => { if (e.target.type === 'number') { changer({ [e.target.id]: e.target.value }); e.target.value = +etat[e.target.id].toFixed(2); } });
+form.addEventListener('change', (e) => { if (e.target.id === 'photo-cm') e.target.value = photo?.cm ?? ''; else if (e.target.type === 'number') { changer({ [e.target.id]: e.target.value }); e.target.value = +etat[e.target.id].toFixed(2); } });
 form.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -294,9 +305,12 @@ form.addEventListener('click', (e) => {
   if (genre) mesurer({ genre });
   if (jambe) changer({ largeurBas: JAMBES[etat.vetement][jambe] });
   if (tissu) { changer({ tissu, auto: false, ...(TISSUS[tissu].sens ? { sens: true } : {}) }); habiller(); }
-  if (motif) { if (motif !== 'uni' && etat.motif === 'uni') cible = 'couleur2'; recolorer({ motif }); }
+  if (motif === 'photo' && !photo || b.id === 'photo-changer') $('photo-fichier').click();
+  else if (motif === 'photo') recolorer({ motif, couleur: photo.moyenne });
+  else if (motif) { if (motif !== 'uni' && etat.motif === 'uni') cible = 'couleur2'; recolorer({ motif }); }
   if (echelle) recolorer({ echelle });
-  if (teinte) recolorer({ [cible]: teinte });
+  if (b.id === 'photo-retirer' && confirmer(b)) { oublierPhoto(); direPhoto(true); recolorer({ motif: 'uni' }); document.querySelector('[data-motif="photo"]').focus({ preventScroll: true }); }
+  if (teinte) recolorer(teindre(teinte));
   if (b.dataset.cible) { cible = b.dataset.cible; afficher(); document.querySelector(`[data-cible="${cible}"]`)?.focus(); }
   if (partie) { const oui = !contrastes().includes(partie); if (oui) cible = 'couleurContraste'; recolorer({ contraste: oui ? [...etat.contraste, partie] : etat.contraste.filter((k) => k !== partie) }); }
   if (forme) changer(FORMES[forme]);
@@ -309,6 +323,18 @@ form.addEventListener('click', (e) => {
     // Un vêtement sans couture de taille se porte plus souple.
     ...(sansTaille(vetement) !== sansTaille(etat.vetement) ? { aisancePoitrine: sansTaille(vetement) ? 8 : 4, evasement: 12 } : {}),
   });
+});
+/** Choisir une couleur pour le tissu lui-même quitte la photo. */
+const teindre = (c) => ({ [cible]: c, ...(cible === 'couleur' && etat.motif === 'photo' ? { motif: 'uni' } : {}) });
+const direPhoto = (gardee, texte = 'La photo est trop lourde pour être gardée : il faudra la reprendre à la prochaine visite.') => { $('msg-photo').hidden = gardee; $('msg-photo').textContent = gardee ? '' : texte; };
+$('photo-fichier').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  direPhoto(false, 'Préparation du tissu…');
+  await new Promise((r) => setTimeout(r, 30)); // laisse le message s'afficher
+  try { direPhoto(await prendrePhoto(f, photo?.cm)); recolorer({ motif: 'photo', couleur: photo.moyenne }); }
+  catch { direPhoto(false, 'Cette image ne peut pas être lue. Essayez une photo JPEG ou PNG.'); }
 });
 $('reinit').addEventListener('click', () => {
   const g = etat.genre, v = GENRES[g].vetements[0];
@@ -405,17 +431,24 @@ const listerPersonnes = () => {
 depot.abonner(listerPersonnes);
 listerPersonnes();
 
-// Boucle d'affichage : on simule jusqu'au repos.
-const FIN = 420, repos = () => sim.images >= FIN || (sim.images > 90 && sim.vitesse < 0.12);
-function image() {
+// Boucle d'affichage : le tissu tombe d'abord en gros, puis chaque triangle est coupé en quatre pour les petits plis.
+const fini = () => (maille.finesse > 1 ? sim.images >= 150 || (sim.images > 40 && sim.vitesse < 0.35) : sim.images >= 300 || (sim.images > 80 && sim.vitesse < 0.5));
+const TROP_LENT = 25; // ms par image de calcul : au-delà, l'appareil garde la maille simple
+function image(heure = 0) {
   requestAnimationFrame(image);
+  const tranche = Math.min(40, Math.max(9, (heure - avant) * 0.5)); // part du calcul dans chaque image
+  avant = heure;
   if (page !== 'modele' || onglet !== '3d' || !sim) return;
   let bouge = false;
-  if (!repos()) {
-    const t = performance.now();
-    do sim.avancer(); while (performance.now() - t < 9 && !repos());
-    bouge = true;
-    if (repos()) $('etat').textContent = 'Glissez pour tourner';
+  if (!fini()) {
+    const t = performance.now(), n = sim.images;
+    do sim.pas(); while (performance.now() - t < tranche && !(sim.images > n && fini()));
+    effort += performance.now() - t;
+    bouge = sim.images > n;
+    if (fini()) {
+      if (maille.finesse === 1 && effort / sim.images < TROP_LENT) { maille = raffiner(maille, sim.x); coudre3d(); $('etat').textContent = 'Les plis se précisent…'; }
+      else $('etat').textContent = 'Glissez pour tourner';
+    }
   }
   if (vue.animer(calme.matches)) bouge = true;
   if (bouge || reveil) { vue.actualiser(sim.x, tension ? sim.tension() : null); reveil = false; }

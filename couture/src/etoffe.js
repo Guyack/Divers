@@ -44,13 +44,13 @@ let froisse;
 export function etoffer(mat) {
   froisse ??= froissage();
   const vide = new T.DataTexture(new Uint8Array([128, 255, 0, 255]), 1, 1); vide.needsUpdate = true;
-  const u = { tDetail: { value: vide }, tFroisse: { value: froisse }, tFil: { value: vide }, cmFil: { value: 4 }, uFil: { value: 0 }, uFroisse: { value: 0 }, uPique: { value: new T.Color('#fff') } };
+  const u = { tDetail: { value: vide }, tFroisse: { value: froisse }, tFil: { value: vide }, cmFil: { value: new T.Vector2(4, 4) }, uFil: { value: 0 }, uFroisse: { value: 0 }, uPique: { value: new T.Color('#fff') } };
   mat.onBeforeCompile = (o) => {
     Object.assign(o.uniforms, u);
     o.vertexShader = o.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 plat; attribute vec2 detail; attribute float creux; varying vec2 vPlat; varying vec2 vDetail; varying float vCreux;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlat = plat; vDetail = detail; vCreux = creux;');
     o.fragmentShader = o.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tDetail, tFroisse, tFil; uniform float cmFil, uFil, uFroisse; uniform vec3 uPique;
+      uniform sampler2D tDetail, tFroisse, tFil; uniform vec2 cmFil; uniform float uFil, uFroisse; uniform vec3 uPique;
       varying vec2 vPlat; varying vec2 vDetail; varying float vCreux;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
       vec4 piqure = texture2D( tDetail, vDetail );

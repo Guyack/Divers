@@ -1,4 +1,5 @@
 // Matières et imprimés : comportement en 3D et aspect. Les textures sont dessinées, sans image externe.
+import { lireGrain, photo } from './photo.js';
 
 /** pli : raideur ; biais, etire : souplesse ; frein : amortissement ; armure : grain visible ; froisse : cassures ; epais : épaisseur en cm ; relief : hauteur du grain. */
 export const TISSUS = {
@@ -21,7 +22,7 @@ export const TISSUS = {
 };
 
 /** cm : taille réelle du raccord à l'échelle 1. */
-export const MOTIFS = { uni: 'Uni', tennis: 'Rayures fines', rayures: 'Rayures', mariniere: 'Marinière', vichy: 'Vichy', carreaux: 'Écossais', chevrons: 'Chevrons', pois: 'Pois', fleurs: 'Fleurs' };
+export const MOTIFS = { uni: 'Uni', tennis: 'Rayures fines', rayures: 'Rayures', mariniere: 'Marinière', vichy: 'Vichy', carreaux: 'Écossais', chevrons: 'Chevrons', pois: 'Pois', fleurs: 'Fleurs', photo: 'Ma photo' };
 export const ECHELLES = { 0.6: 'Petit', 1: 'Moyen', 1.7: 'Grand' };
 const RACCORD = { tennis: 4, rayures: 4, mariniere: 4, vichy: 2, carreaux: 8, chevrons: 4, pois: 4, fleurs: 9 };
 
@@ -86,19 +87,23 @@ function tisser(g, t, armure, cm) {
   return lisse;
 }
 
-/** Tuile de tissu. Renvoie le canevas, sa taille réelle en cm et le relief du grain. */
+/** Tuile de tissu. Renvoie le canevas, sa taille réelle en cm ([largeur, hauteur]) et le relief du grain. */
 export function tuile({ tissu, motif = 'uni', couleur, couleur2 = '#ffffff', echelle = 1 }, t = 512) {
   const c = document.createElement('canvas'), g = (c.width = c.height = t) && c.getContext('2d', { willReadFrequently: true });
-  const cm = motif === 'uni' ? 4 : RACCORD[motif] * echelle;
+  if (motif === 'photo' && photo) {
+    g.drawImage(photo.toile, 0, 0, t, t);
+    return [photo.toile, photo.part.map((v) => v * photo.cm), lireGrain(g.getImageData(0, 0, t, t).data, t)];
+  }
+  const cm = motif === 'uni' ? 4 : (RACCORD[motif] ?? 4) * echelle;
   g.fillStyle = couleur; g.fillRect(0, 0, t, t);
   imprimer(g, t, motif, couleur2);
-  return [c, cm, tisser(g, t, TISSUS[tissu].armure, cm)];
+  return [c, [cm, cm], tisser(g, t, TISSUS[tissu].armure, cm)];
 }
 
 /** Petit échantillon pour les boutons : `large` cm de tissu dans `px` pixels. */
 export function echantillon(o, px = 88, large = 5) {
-  const [c, cm] = tuile(o, 128), e = document.createElement('canvas'), g = (e.width = e.height = px) && e.getContext('2d'), k = (px * cm) / large;
-  for (let x = 0; x < px; x += k) for (let y = 0; y < px; y += k) g.drawImage(c, x, y, k, k);
+  const [c, [cx, cy]] = tuile(o, 128), e = document.createElement('canvas'), g = (e.width = e.height = px) && e.getContext('2d'), kx = (px * cx) / large, ky = (px * cy) / large;
+  for (let x = 0; x < px; x += kx) for (let y = 0; y < px; y += ky) g.drawImage(c, x, y, kx, ky);
   const m = TISSUS[o.tissu];
   if (m.brillant >= 0.5 || m.rugueux < 0.5) { const l = g.createLinearGradient(0, 0, px, px); l.addColorStop(0.15, '#fff0'); l.addColorStop(0.42, `rgba(255,255,255,${m.rugueux < 0.5 ? 0.5 : 0.22})`); l.addColorStop(0.7, '#fff0'); g.fillStyle = l; g.fillRect(0, 0, px, px); }
   return e.toDataURL();

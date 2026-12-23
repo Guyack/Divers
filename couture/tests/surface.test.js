@@ -4,7 +4,7 @@ import { depart, mesuresStandard } from '../src/jupe.js';
 import { tracer } from '../src/modele.js';
 import { creerCorps } from '../src/corps.js';
 import { TISSUS, creerSimulation } from '../src/simulation.js';
-import { mailler } from '../src/maillage.js';
+import { mailler, raffiner } from '../src/maillage.js';
 import { adoucir, affiner, completer, creuser, lisser, normales, porter } from '../src/surface.js';
 
 const coudre = (genre, v, plus) => { const j = tracer({ genre, ...mesuresStandard(genre === 'homme' ? 50 : 40, genre), ...depart(v, genre), ...plus }), c = creerCorps(j.params); return [j, c, mailler(j, c, 2.4)]; };
@@ -73,7 +73,37 @@ test('le lissage efface la trame sans rétrécir ni déplacer les bords', () => 
   const x = sim.x, y = lisser(s, m.tris, x, normales(m.tris, x));
   let pire = 0;
   for (let i = 0; i < y.length; i += 3) { const d = Math.hypot(y[i] - x[i], y[i + 1] - x[i + 1], y[i + 2] - x[i + 2]); if (s.fixe[i / 3]) assert.ok(d < 1e-4); pire = Math.max(pire, d); }
-  assert.ok(pire < 0.6, `${pire}`);
+  assert.ok(pire < 0.35 * m.pas, `${pire}`); // un tiers de maille
   const tour = (q) => { let v = 0; for (let i = 0; i < q.length; i += 3) v += Math.hypot(q[i], q[i + 2]); return v; };
   assert.ok(Math.abs(tour(y) / tour(x) - 1) < 0.004, 'volume gardé');
+});
+
+for (const [genre, v, plus] of [['femme', 'jupe', { bas: 'fronce', fente: 0 }], ['femme', 'robe', { col: 'claudine', manche: 'ballon', volant: 14 }], ['homme', 'chemise', {}], ['homme', 'pantalon', {}]]) test(`maille coupée en quatre : ${genre} ${v}`, () => {
+  const [, c, m] = coudre(genre, v, plus), r = raffiner(m, m.positions);
+  const aire = (q) => q.pieces.reduce((s, pc) => s + pc.tris.reduce((t, [a, b, d]) => { const [A, B, D] = [pc.pts[a], pc.pts[b], pc.pts[d]]; return t + Math.abs((B[0] - A[0]) * (D[1] - A[1]) - (B[1] - A[1]) * (D[0] - A[0])) / 2; }, 0), 0);
+  assert.ok(Math.abs(aire(r) / aire(m) - 1) < 1e-9, 'même quantité de tissu');
+  assert.equal(r.tris.length, 4 * m.tris.length);
+  // Toute couture assemblée le reste, milieux compris : même nombre de bords libres, deux fois plus fins.
+  assert.equal(affiner(r).libres.length, 2 * affiner(m).libres.length);
+  // Boutons, poches et col ne bougent pas.
+  const lieu = (q, [a, b, d, u, w, z]) => [0, 1, 2].map((k) => u * q.positions[3 * q.particule[a] + k] + w * q.positions[3 * q.particule[b] + k] + z * q.positions[3 * q.particule[d] + k]);
+  m.boutons.forEach((l, i) => { const A = lieu(m, l), B = lieu(r, r.boutons[i]); assert.ok(Math.hypot(...A.map((q, k) => q - B[k])) < 1e-9); });
+  m.ajouts.forEach((a, i) => a.lies.forEach((l, k) => { const A = lieu(m, l), B = lieu(r, r.ajouts[i].lies[k]); assert.ok(Math.hypot(...A.map((q, n) => q - B[n])) < 1e-9); }));
+  assert.equal(r.taille.length, m.taille.length * 2);
+  const sim = creerSimulation(r, c, TISSUS.popeline);
+  for (let i = 0; i < 12; i++) sim.avancer();
+  assert.ok(sim.x.every(Number.isFinite));
+});
+
+test('le tissu ne se traverse plus : deux couches gardent leur distance', () => {
+  const [, c, m] = coudre('femme', 'jupe', { bas: 'fronce', fente: 0 }), sim = creerSimulation(m, c, TISSUS.viscose);
+  for (let i = 0; i < 150; i++) sim.avancer();
+  const v = Array.from({ length: sim.n }, () => new Set());
+  for (const t of m.tris) for (const i of t) for (const j of t) v[i].add(j);
+  let trop = 0;
+  for (let i = 0; i < sim.n; i++) for (let j = i + 1; j < sim.n; j++) {
+    const d = Math.hypot(sim.x[3 * i] - sim.x[3 * j], sim.x[3 * i + 1] - sim.x[3 * j + 1], sim.x[3 * i + 2] - sim.x[3 * j + 2]);
+    if (d < 0.3 * m.pas && ![...v[i]].some((k) => v[k].has(j))) trop++;
+  }
+  assert.ok(trop < sim.n * 0.005, `${trop} points sur ${sim.n}`);
 });

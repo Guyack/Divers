@@ -5,6 +5,8 @@ import { jambes } from './jupe.js';
 
 const N = 2.25; // exposant de l'ovale : 2 = ellipse, plus grand = plus carré
 const PAS = 0.5;
+const RELAIS = 3; // cm de cuisse au-dessus de la fourche
+const PLAT = 0.86; // en haut, une cuisse est plus profonde que large
 
 const rayonSection = (a, b, x, z) => (Math.abs(x / a) ** N + Math.abs(z / b) ** N) ** (1 / N);
 
@@ -42,15 +44,15 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
   // [hauteur, périmètre, profondeur avant / largeur, profondeur arrière / largeur]
   const tours = [
     ...(assis ? [] : [[-hh - 15, forte * 0.86, 0.6, 0.72], [-hh - 9, forte * 0.965, 0.6, 0.76]]),
-    [-hh, H, 0.62, homme ? 0.74 : 0.8],
-    [-hh * 0.5, W + (H - W) * (homme ? 0.55 : 0.66), 0.68, 0.72],
+    [-hh, H, homme ? 0.67 : 0.62, homme ? 0.86 : 0.8],
+    [-hh * 0.5, W + (H - W) * (homme ? 0.55 : 0.66), homme ? 0.7 : 0.68, homme ? 0.8 : 0.72],
     [-3, W + (H - W) * 0.07, 0.72, 0.68],
     [0, W, 0.72, 0.66],
     [3, W + (Bu - W) * 0.08, 0.72, 0.66],
     ...(homme ? [[yP, Bu, 0.62, 0.66], [yE - 19.5, Bu * 0.985, 0.6, 0.66]] : [[yP, Bu, 0.8, 0.64], [yE - 19.5, Bu * 0.965, 0.7, 0.64]]),
   ].map(([y, P, f, b]) => { const a = P / perimetre(1, f, b); return [y, a, a * f, a * b]; });
   // Au-dessus des bras : largeur, profondeur devant et derrière données directement.
-  const cles = [...(assis ? [[-M, 2 * rc + 0.2, rc * 0.95, rc * 1.02]] : []), ...tours,
+  const cles = [...(assis ? [[-M, 2 * rc * PLAT + 0.2, rc * 1.08, rc * 1.16]] : []), ...tours,
     [yE - 11, carrure / 2 + 0.2, 8.6 * k, 9.2 * k],
     [yE - 4.4 - chute, bout, 6.2 * k ** 0.5, 7.6 * k ** 0.5],
     [yE - 2.2 - chute / 2, (bout + cou) / 2, 5.6 * k ** 0.5, 7 * k ** 0.5],
@@ -61,8 +63,10 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
   const ys = cles.map((c) => c[0]);
   const fA = monotone(ys, cles.map((c) => c[1])), fF = monotone(ys, cles.map((c) => c[2])), fB = monotone(ys, cles.map((c) => c[3]));
   const bas = ys[0], haut = ys.at(-1), n = Math.round((haut - bas) / PAS);
+  /** Avec des jambes, le bassin s'arrondit vers la fourche ; les cuisses prennent le relais sur les côtés. */
+  const rond = (y) => (assis ? 1 - 0.5 * Math.max(0, 1 - Math.max(0, y - bas) / 4) ** 2 : 1);
   const A = new Float64Array(n + 2), F = new Float64Array(n + 2), B = new Float64Array(n + 2);
-  for (let i = 0; i < n + 2; i++) { const y = bas + i * PAS; A[i] = fA(y); F[i] = fF(y); B[i] = fB(y); }
+  for (let i = 0; i < n + 2; i++) { const y = bas + i * PAS; const k = rond(y); A[i] = fA(y) * k; F[i] = fF(y) * k; B[i] = fB(y) * k; }
 
   const section = (y) => { const v = Math.min(haut, Math.max(bas, y)); return [fA(v), fF(v), fB(v)]; };
 
@@ -94,14 +98,20 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
   if (assis) {
     const ys = [-M - 74, -M - 64, -M - 42, -M - 31, -M - 14, -M], fr = monotone(ys, [0.41, 0.44, 0.63, 0.65, 0.84, 1].map((k) => k * rc));
     const bas = ys[0], rayon = (y) => fr(Math.max(bas, Math.min(-M, y)));
-    jambe = { bas, haut: -M, rayon, cx: (y) => rc + 0.2 - (1 - Math.min(1, Math.max(0, (y - bas) / 74))) * (rc * 0.12) };
+    jambe = { bas, haut: -M, rayon,
+      /** Largeur et profondeur de la section, rapportées au rayon : même tour qu'un cercle. */
+      forme(y) { const t = Math.min(1, Math.max(0, (y + M + 42) / 42)), e = 1 - (1 - PLAT) * t * t * (3 - 2 * t); return [e, Math.sqrt(2 - e * e)]; },
+      cx: (y) => rc * PLAT + 0.2 + (1 - Math.min(1, Math.max(0, (y - bas) / 74))) * (rc * 0.42) }; // pieds un peu écartés
   }
   const mainJambe = (pos, i, epaisseur, sortie) => {
     const y = pos[i + 1];
-    if (y > -M || y < jambe.bas) return 0;
-    const g = pos[i] < 0 ? -1 : 1, x = pos[i] - g * jambe.cx(y), z = pos[i + 2], l = Math.sqrt(x * x + z * z), manque = jambe.rayon(y) + epaisseur - l;
-    if (manque <= 0 || l < 1e-6) return 0;
-    sortie[0] = x / l; sortie[1] = 0; sortie[2] = z / l;
+    if (y > -M + RELAIS || y < jambe.bas) return 0;
+    const g = pos[i] < 0 ? -1 : 1, x = pos[i] - g * jambe.cx(y), z = pos[i + 2], l = Math.sqrt(x * x + z * z), [ea, eb] = jambe.forme(y), r = jambe.rayon(y);
+    if (l < 1e-6) return 0;
+    const nx = x / (ea * ea), nz = z / (eb * eb), ln = Math.sqrt(nx * nx + nz * nz), radial = (nx * x + nz * z) / (ln * l);
+    const manque = ((r * l) / Math.sqrt((x / ea) ** 2 + (z / eb) ** 2) - l) * radial + epaisseur;
+    if (manque <= 0) return 0;
+    sortie[0] = nx / ln; sortie[1] = 0; sortie[2] = nz / ln;
     pos[i] += sortie[0] * manque; pos[i + 2] += sortie[2] * manque;
     return manque;
   };
@@ -109,7 +119,7 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
   return {
     /** Tous les appuis du tissu, à appliquer l'un après l'autre. */
     get appuis() { return [this.repousser, ...(bras ? [this.repousserBras] : []), ...(jambe ? [mainJambe] : [])]; },
-    jambe, repousserJambes: mainJambe, bras, bas, haut, section, yEpaule: yE, yPoitrine: yP,
+    jambe, repousserJambes: mainJambe, bras, bas, haut, rond, section, yEpaule: yE, yPoitrine: yP,
     // Une ceinture un peu large descend vers les hanches ; sans creux de taille, on la tient en place.
     retenue: H - W > 8 ? -hh * 0.6 : -1.5,
     tour: (y) => perimetre(...section(y)),
