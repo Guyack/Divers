@@ -50,8 +50,9 @@ export function creerSimulation(m, corps, tissu) {
         resoudre(pi, pj, pl, pk, np);
         for (const i of m.taille) if (x[i + 1] < corps.retenue) x[i + 1] = corps.retenue;
         for (let i = 0; i < 3 * n; i += 3) {
-          const d = corps.repousser(x, i, EPAISSEUR, nor);
-          if (d > 0) {
+          for (let q = 0; q < (corps.bras ? 2 : 1); q++) {
+            const d = q ? corps.repousserBras(x, i, EPAISSEUR, nor) : corps.repousser(x, i, EPAISSEUR, nor);
+            if (d <= 0) continue;
             // Frottement : le glissement est freiné en proportion de l'appui.
             const dx = x[i] - av[i], dy = x[i + 1] - av[i + 1], dz = x[i + 2] - av[i + 2];
             const dn = dx * nor[0] + dy * nor[1] + dz * nor[2];

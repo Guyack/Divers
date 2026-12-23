@@ -29,6 +29,9 @@ test('le montage suit le modèle', () => {
   assert.match(titres({ vetement: 'jupe', evasement: 0, fente: 20 }), /ceinture.*fente/);
   assert.doesNotMatch(titres({ vetement: 'jupe', evasement: 50 }), /pinces/);
   assert.match(titres({ vetement: 'robe' }), /corsage.*emmanchures.*Assembler/);
+  assert.match(titres({ vetement: 'robe', manche: 'ballon', col: 'claudine', bas: 'fronce', volant: 15, poches: 'plaquees', doublure: true }), /Monter le col.*Monter les manches.*bracelets.*poches.*Froncer la jupe.*volant.*doublure.*fermeture/);
+  assert.match(titres({ vetement: 'top', ouverture: 'devant' }), /pattes de boutonnage.*Boutonnières/);
+  assert.doesNotMatch(titres({ vetement: 'top' }), /fermeture|ceinture|taille/);
   const j = tracer({ vetement: 'robe' });
   assert.match(fournitures(j, planDeCoupe(j, 140), 'viscose').join(), /Biais/);
 });

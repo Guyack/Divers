@@ -5,7 +5,7 @@
 // plus d'ampleur, on écarte le patron en pivotant sur la ligne de taille.
 import {
   IDENTITE, appliquer, bezier, boite, composer, couper, courbeTangente, croiser, decaler, dist,
-  lerp, longueur, pivot, pointA, refleter, sansBoucles, tourner, unitaire,
+  lerp, longueur, pivot, pointA, reechantillonner, refleter, sansBoucles, tourner, unitaire,
 } from './geom.js';
 
 export const TAILLES = [34, 36, 38, 40, 42, 44, 46, 48, 50, 52];
@@ -16,7 +16,7 @@ export function mesuresStandard(t) {
   return {
     poitrine: 92 + 4 * i + 2 * g, taille: 72 + 4 * i + 2 * g, hanches: 98 + 4 * i + 2 * g,
     longueurDos: 41.5 + 0.3 * i, longueurDevant: 45 + 0.6 * i, epaule: 12 + 0.2 * i, carrure: 35.5 + i,
-    hauteurPoitrine: 27 + 0.7 * i, ecartPoitrine: 18.5 + 0.6 * i, encolure: 36 + i,
+    hauteurPoitrine: 27 + 0.7 * i, ecartPoitrine: 18.5 + 0.6 * i, encolure: 36 + i, bras: 28 + 1.3 * i, poignet: 16 + 0.4 * i,
   };
 }
 
@@ -24,20 +24,43 @@ export const DEFAUT = {
   ...mesuresStandard(40), hautHanches: 20, longueur: 60,
   aisancePoitrine: 4, aisanceTaille: 1, aisanceHanches: 4, evasement: 12, fente: 0,
   decolleteDevant: 2, decolleteDos: 0, echancrure: 1,
+  fronces: 2, volant: 0, ampleurVolant: 1.6, longueurManche: 24,
   ceinture: 4, marge: 1, margeDos: 2, ourlet: 3,
 };
 
 export const BORNES = {
   poitrine: [70, 160], taille: [50, 150], hanches: [70, 170], hautHanches: [14, 28], longueur: [18, 110],
   longueurDos: [34, 50], longueurDevant: [35, 60], epaule: [9, 16], carrure: [28, 50],
-  hauteurPoitrine: [20, 40], ecartPoitrine: [14, 30], encolure: [30, 50],
+  hauteurPoitrine: [20, 40], ecartPoitrine: [14, 30], encolure: [30, 50], bras: [20, 50], poignet: [12, 26],
   aisancePoitrine: [0, 14], aisanceTaille: [0, 6], aisanceHanches: [0, 16], evasement: [0, 60], fente: [0, 40],
   decolleteDevant: [0, 14], decolleteDos: [0, 22], echancrure: [0, 6],
+  fronces: [1.3, 2.5], volant: [0, 35], ampleurVolant: [1.2, 2.5], longueurManche: [18, 64],
   ceinture: [2, 8], marge: [0, 3], margeDos: [0, 4], ourlet: [0, 8],
 };
 
-export const VETEMENTS = { jupe: 'Jupe', robe: 'Robe', haut: 'Haut à basque' };
-export const ENCOLURES = { rond: 'Ronde', v: 'En V', carre: 'Carrée' };
+export const VETEMENTS = { jupe: 'Jupe', robe: 'Robe', trapeze: 'Robe trapèze', haut: 'Haut à basque', top: 'Top droit' };
+export const ENCOLURES = { rond: 'Ronde', v: 'En V', carre: 'Carrée', bateau: 'Bateau', coeur: 'Cœur' };
+/** Options à choix : la première valeur est celle par défaut. */
+export const CHOIX = {
+  formeEncolure: ENCOLURES,
+  bas: { lisse: 'Lisse', fronce: 'Froncé' },
+  manche: { sans: 'Sans', droite: 'Droites', cloche: 'Cloche', ballon: 'Ballon' },
+  col: { sans: 'Sans col', claudine: 'Col claudine' },
+  ouverture: { dos: 'Fermé au dos', devant: 'Boutonné devant' },
+  poches: { sans: 'Sans', plaquees: 'Plaquées', couture: 'Dans la couture' },
+};
+export const sansTaille = (v) => v === 'trapeze' || v === 'top';
+export const court = (v) => v === 'haut' || v === 'top';
+/** Une option a-t-elle un sens pour ces réglages ? Sert au tracé comme à l'interface. */
+export const POSSIBLE = {
+  bas: (p) => !sansTaille(p.vetement),
+  manche: (p) => p.vetement !== 'jupe',
+  col: (p) => p.vetement !== 'jupe' && p.formeEncolure === 'rond',
+  poches: (p) => !court(p.vetement),
+  volant: (p) => !court(p.vetement) && p.ouverture !== 'devant',
+  fente: (p) => !court(p.vetement) && p.ouverture !== 'devant' && !p.volant,
+  doublure: (p) => !court(p.vetement),
+};
 
 /** Ramène des réglages quelconques dans les limites du tracé. */
 export function nettoyer(p) {
@@ -47,9 +70,17 @@ export function nettoyer(p) {
     r[k] = p?.[k] !== '' && p?.[k] != null && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : DEFAUT[k];
   }
   r.vetement = Object.hasOwn(VETEMENTS, p?.vetement) ? p.vetement : 'jupe';
-  r.formeEncolure = Object.hasOwn(ENCOLURES, p?.formeEncolure) ? p.formeEncolure : 'rond';
-  r.longueur = Math.max(r.longueur, r.hautHanches + (r.vetement === 'haut' ? 1 : 12));
-  r.fente = Math.max(0, Math.min(r.fente, r.longueur - r.hautHanches - 3));
+  for (const k in CHOIX) r[k] = Object.hasOwn(CHOIX[k], p?.[k]) ? p[k] : Object.keys(CHOIX[k])[0];
+  r.doublure = p?.doublure === true;
+  for (const k of ['bas', 'manche', 'col', 'poches']) if (!POSSIBLE[k](r)) r[k] = Object.keys(CHOIX[k])[0];
+  if (!POSSIBLE.volant(r)) r.volant = 0;
+  if (!POSSIBLE.doublure(r)) r.doublure = false;
+  r.longueur = Math.max(r.longueur, r.hautHanches + (court(r.vetement) ? 1 : 12));
+  r.volant = Math.min(r.volant, r.longueur - r.hautHanches - 8);
+  if (r.volant < 5) r.volant = 0;
+  if (r.longueur - r.volant < 38) r.poches = 'sans';
+  if (sansTaille(r.vetement)) r.evasement = Math.min(r.evasement, 24); // évasé par le côté seulement
+  r.fente = POSSIBLE.fente(r) ? Math.max(0, Math.min(r.fente, r.longueur - r.hautHanches - 3)) : 0;
   return r;
 }
 
@@ -57,7 +88,24 @@ const CROISURE = 3;
 const REMONTEE = 1.2; // la taille remonte vers le côté
 const PIVOTS = 6;
 
+/** Quart de jupe froncée : un rectangle dont le haut se resserre sur la taille. */
+function quartFronce(p, dos) {
+  const Wq = (p.taille + p.aisanceTaille) / 4 + (dos ? -1 : 1), L = p.longueur;
+  const l = Math.max(Wq * p.fronces, (p.hanches + Math.max(6, p.aisanceHanches)) / 4), pied = [0, L - (dos ? p.fente : 0)];
+  const ligne = (a, b) => reechantillonner([a, b], 20);
+  const taille = [ligne([0, 0], [l, 0])], cote = ligne([l, 0], [l, L]), ourlet = ligne([0, L], [l, L]);
+  return {
+    zone: 'jupe', dos, taille, pinces: [], cote, ourlet, milieu: [[0, 0], [0, L]], hancheCote: [l, Math.min(p.hautHanches, L)],
+    longTaille: Wq, largeTaille: l, fronce: l / Wq,
+    bords: [
+      { nom: 'taille', segs: taille, pinces: [] }, { nom: 'cote', segs: [cote] }, { nom: 'ourlet', segs: [[...ourlet].reverse()] },
+      ...(dos && p.fente ? [{ nom: 'fente', segs: [[[0, L], pied]] }] : []), { nom: 'milieu', segs: [[pied, [0, 0]]] },
+    ],
+  };
+}
+
 function quart(p, dos, cote, placePince) {
+  if (p.bas === 'fronce') return quartFronce(p, dos);
   const Hq = (p.hanches + p.aisanceHanches) / 4;
   const Wq = (p.taille + p.aisanceTaille) / 4 + (dos ? -1 : 1);
   const L = p.longueur, hh = p.hautHanches;
@@ -209,25 +257,46 @@ export function contourCoupe(bords) {
   return sansBoucles(out.filter((q, i) => dist(q, out[(i + 1) % out.length]) > 1e-4));
 }
 
+export const PATTE = 1.5; // demi-largeur de la patte de boutonnage
+
+/** Milieu devant boutonné : la pièce s'arrête au bord de la patte. */
+export function rogner(bords) {
+  return bords.map((b) => {
+    if (b.nom === 'milieu') return b;
+    const pts = [];
+    b.pts.forEach((q, i) => {
+      const a = b.pts[i - 1];
+      if (a && a[0] < PATTE !== q[0] < PATTE) pts.push(lerp(a, q, (PATTE - a[0]) / (q[0] - a[0])));
+      if (q[0] >= PATTE) pts.push(q);
+    });
+    return { ...b, pts };
+  }).map((b, i, t) => (b.nom === 'milieu' ? { ...b, pts: [t[(i + t.length - 1) % t.length].pts.at(-1), t[(i + 1) % t.length].pts[0]] } : b));
+}
+/** Le milieu est-il sur la pliure du tissu ? */
+export const auPli = (p, dos) => dos === (p.ouverture === 'devant');
+export const consigneMilieu = (p, dos) => (auPli(p, dos) ? 'Couper 1 fois au pli' : 'Couper 2 fois, en miroir');
+export const margeMilieu = (p, dos) => (auPli(p, dos) ? 0 : dos ? p.margeDos : p.marge);
+
 function pieceQuart(q, p, seule) {
   const taille = [];
   q.taille.forEach((t, i) => { taille.push(...t); if (q.pinces[i]) taille.push(q.pinces[i].cap); });
   const yHaut = q.milieu[0][1], L = p.longueur;
-  const bords = [
+  let bords = [
     { nom: 'taille', pts: taille, marge: p.marge },
     { nom: 'cote', pts: q.cote, marge: p.marge },
-    { nom: 'ourlet', pts: [...q.ourlet].reverse(), marge: p.ourlet, ourlet: true },
+    { nom: 'ourlet', pts: [...q.ourlet].reverse(), marge: p.volant ? p.marge : p.ourlet, ourlet: !p.volant },
   ];
   if (q.dos && p.fente > 0) {
     bords.push({ nom: 'fente', pts: [[0, L], [0, L - p.fente]], marge: 4 });
     bords.push({ nom: 'milieu', pts: [[0, L - p.fente], [0, yHaut]], marge: p.margeDos });
-  } else bords.push({ nom: 'milieu', pts: [[0, L], [0, yHaut]], marge: q.dos ? p.margeDos : 0 });
+  } else bords.push({ nom: 'milieu', pts: [[0, L], [0, yHaut]], marge: margeMilieu(p, q.dos) });
+  if (!q.dos && p.ouverture === 'devant') bords = rogner(bords);
 
   const crans = [];
   const cran = (pt, dir, marge, double) => crans.push({ p: pt, d: dir, l: Math.max(0.5, marge), double: !!double });
   const u = unitaire(q.cote.at(-2), q.cote.at(-1));
   cran(q.hancheCote, [-u[1] * -1, -u[0]], p.marge, q.dos);
-  if (q.dos) {
+  if (q.dos && !auPli(p, true)) {
     if (p.hautHanches < L - 2) cran([0, p.hautHanches], [-1, 0], p.margeDos);
     if (p.fente > 0) cran([0, L - p.fente], [-1, 0], p.margeDos);
   }
@@ -236,17 +305,19 @@ function pieceQuart(q, p, seule) {
   const xf = Math.min(b.x1 * 0.3, 9);
   return {
     id: q.dos ? 'dos' : 'devant', titre: (seule ? '' : p.vetement === 'haut' ? 'Basque ' : 'Jupe ') + (q.dos ? 'dos' : 'devant'),
-    consigne: q.dos ? 'Couper 2 fois, en miroir' : 'Couper 1 fois au pli',
+    consigne: consigneMilieu(p, q.dos),
     bords, couture: bords.flatMap((o) => o.pts), coupe, crans, pinces: q.pinces,
-    droitFil: L > p.hautHanches + 20 ? [[xf, p.hautHanches + 5], [xf, L - 4]] : [[xf, L * 0.45], [xf, L - 2]], pli: q.dos ? null : [[0, yHaut + 4], [0, L - 4]],
+    droitFil: L > p.hautHanches + 20 ? [[xf, p.hautHanches + 5], [xf, L - 4]] : [[xf, L * 0.45], [xf, L - 2]], pli: auPli(p, q.dos) ? [[0, yHaut + 4], [0, L - 4]] : null,
     texte: [xf + 1.6, L > p.hautHanches + 20 ? p.hautHanches + 8 : L * 0.6], quart: q,
-    notes: q.dos ? [`Zip jusqu’au cran (${fmt(p.hautHanches)} cm)`, ...(p.fente ? [`Fente : ${fmt(p.fente)} cm depuis l'ourlet`] : [])] : [],
+    notes: [...(q.fronce ? [`Froncer la taille à ${fmt(q.longTaille)} cm`] : []), ...(q.dos && !auPli(p, true) ? [`Zip jusqu’au cran (${fmt(p.hautHanches)} cm)`, ...(p.fente ? [`Fente : ${fmt(p.fente)} cm depuis l'ourlet`] : [])] : [])],
   };
 }
 
 export const fmt = (v, d = 1) => Number(v.toFixed(d)).toLocaleString('fr-FR');
 
 function pieceCeinture(p, av, ar) {
+  const devant = p.ouverture === 'devant'; // la ceinture s'ouvre là où s'ouvre la jupe
+  if (devant) [av, ar] = [ar, av];
   const h = p.ceinture * 2, l = 2 * (av + ar) + CROISURE;
   const pts = [[0, 0], [l, 0], [l, h], [0, h]];
   const bords = pts.map((a, i) => ({ nom: 'ceinture', pts: [a, pts[(i + 1) % 4]], marge: p.marge }));
@@ -255,7 +326,7 @@ function pieceCeinture(p, av, ar) {
     id: 'ceinture', titre: 'Ceinture', consigne: 'Couper 1 fois, entoiler', bords, couture: pts,
     coupe: contourCoupe(bords), pinces: [], pliure: [[0, h / 2], [l, h / 2]], l, h,
     crans: xs.flatMap((x) => [{ p: [x, 0], d: [0, -1], l: Math.max(0.5, p.marge) }, { p: [x, h], d: [0, 1], l: Math.max(0.5, p.marge) }]),
-    reperes: [[ar, 'côté'], [ar + av, 'milieu devant'], [ar + 2 * av, 'côté'], [2 * (ar + av), 'croisure']],
+    reperes: [[ar, 'côté'], [ar + av, devant ? 'milieu dos' : 'milieu devant'], [ar + 2 * av, 'côté'], [2 * (ar + av), 'croisure']],
     droitFil: [[l * 0.06, h * 0.3], [l * 0.2, h * 0.3]], texte: [l * 0.23, h * 0.34], notes: [],
   };
 }

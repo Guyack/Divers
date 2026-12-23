@@ -31,7 +31,7 @@ function monotone(xs, ys) {
   };
 }
 
-export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: Bu, longueurDos, epaule, carrure, hauteurPoitrine, encolure }) {
+export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: Bu, longueurDos, epaule, carrure, hauteurPoitrine, encolure, bras: tb, poignet: tp, manche }) {
   const forte = Math.max(W, H);
   const yE = longueurDos + 1;                                   // pointe d'épaule côté cou
   const cou = encolure / 6 + 0.3, bout = cou + (epaule - 0.3) * 0.95, k = Bu / 92;
@@ -65,8 +65,20 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
 
   const section = (y) => { const v = Math.min(haut, Math.max(bas, y)); return [fA(v), fF(v), fB(v)]; };
 
+  // Bras de toile, seulement avec des manches : un cône arrondi, écarté du corps.
+  let bras = null;
+  if (manche && manche !== 'sans') {
+    const r0 = tb / 2 / Math.PI, r1 = tp / 2 / Math.PI, long = 55, A = [bout - r0 * 0.75, yE - 4.8 - r0, -0.7 * k];
+    // On ouvre le bras jusqu'à ce qu'il passe à côté du buste sous l'aisselle.
+    const libre = (a) => [-21, -24, -28].every((d) => { const y = yE + d, sy = (A[1] - y) / Math.cos(a); return A[0] + Math.sin(a) * sy - r0 / Math.cos(a) > fA(y) + 0.5; });
+    let inc = (26 * Math.PI) / 180;
+    while (inc < 0.9 && !libre(inc)) inc += 0.02;
+    bras = { A, d: [Math.sin(inc), -Math.cos(inc), 0], n: [Math.cos(inc), Math.sin(inc), 0], long,
+      rayon: (s) => r0 + (r1 - r0) * Math.min(1, Math.max(0, (s - 10) / (long - 10))) };
+  }
+
   return {
-    bas, haut, section, yEpaule: yE, yPoitrine: yP,
+    bras, bas, haut, section, yEpaule: yE, yPoitrine: yP,
     // Une ceinture un peu large descend vers les hanches ; sans creux de taille, on la tient en place.
     retenue: H - W > 8 ? -hh * 0.6 : -1.5,
     tour: (y) => perimetre(...section(y)),
@@ -85,6 +97,17 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
         p = q;
       }
       return p;
+    },
+    /** Même chose pour les bras. */
+    repousserBras(pos, i, epaisseur, sortie) {
+      const g = pos[i] < 0 ? -1 : 1, { A, d } = bras;
+      const px = pos[i] * g - A[0], py = pos[i + 1] - A[1], pz = pos[i + 2] - A[2];
+      const s = Math.min(bras.long, Math.max(0, px * d[0] + py * d[1]));
+      const x = px - d[0] * s, y = py - d[1] * s, l = Math.sqrt(x * x + y * y + pz * pz), manque = bras.rayon(s) + epaisseur - l;
+      if (manque <= 0 || l < 1e-6) return 0;
+      sortie[0] = (g * x) / l; sortie[1] = y / l; sortie[2] = pz / l;
+      for (let c = 0; c < 3; c++) pos[i + c] += sortie[c] * manque;
+      return manque;
     },
     /** Repousse un point hors du buste. Écrit la normale dans `sortie`, renvoie la profondeur corrigée. */
     repousser(pos, i, epaisseur, sortie) {

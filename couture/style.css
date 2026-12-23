@@ -121,3 +121,5 @@ td,th{padding:9px 12px 9px 0;border-bottom:1px solid var(--trait);vertical-align
 @media(max-width:700px){.deux{grid-template-columns:minmax(0,1fr)}#liste-outils{grid-template-columns:1fr 1fr}.titre h2{font-size:32px}
   .stack thead{display:none}.stack tr{display:block;padding:10px 0;border-bottom:1px solid var(--trait)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:600}
   .stack td[data-l]::before{content:attr(data-l) " : ";color:var(--doux)}}
+
+.choix.quatre{grid-template-columns:repeat(4,1fr)}.choix.deux-choix{grid-template-columns:1fr 1fr}.choix button{padding-inline:4px}

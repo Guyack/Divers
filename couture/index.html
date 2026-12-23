@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Atelier couture</title>
-<meta name="claude:search" content="Atelier de couture numérique en français. On crée une jupe, une robe ou un haut sur mesure : le vêtement est cousu virtuellement sur un buste en 3D, avec patron PDF à l'échelle 1 (A4, A0, projecteur), plan de coupe et étapes de montage. Boîte à outils : jupe cercle, plis, fronces, boutonnières, biais. Carnet de mesures, projets, tissus et courses. Scène rose, buste en toile.">
+<meta name="claude:search" content="Atelier de couture numérique en français. On crée une jupe, une robe ou un top sur mesure, avec manches, col, volant, fronces, poches ou boutonnage : le vêtement est cousu virtuellement sur un buste en 3D, avec patron PDF à l'échelle 1 (A4, A0, projecteur), plan de coupe et étapes de montage. Boîte à outils : jupe cercle, plis, fronces, boutonnières, biais. Carnet de mesures, projets, tissus et courses. Scène rose, buste en toile.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -52,18 +52,31 @@
       <h3>Forme du bas</h3>
       <div class="choix" id="formes"></div>
       <div id="g-forme"></div>
-      <div data-pour="robe haut">
-        <h3>Encolure devant</h3>
-        <div class="choix" id="encolures"></div>
-        <div id="g-encolure"></div>
-      </div>
+    </fieldset>
+    <fieldset data-si="haut">
+      <legend>Haut</legend>
+      <h3>Manches</h3>
+      <div class="choix quatre" data-choix="manche"></div>
+      <div id="g-manche"></div>
+      <h3>Encolure devant</h3>
+      <div class="choix" data-choix="formeEncolure"></div>
+      <div id="g-encolure"></div>
+      <div data-si="col"><h3>Col</h3><div class="choix deux-choix" data-choix="col"></div></div>
+    </fieldset>
+    <fieldset>
+      <legend>Détails</legend>
+      <h3>Ouverture</h3>
+      <div class="choix deux-choix" data-choix="ouverture"></div>
+      <p class="aide" data-si="longDevant">Un devant boutonné se fait sans volant ni fente au dos.</p>
+      <div data-si="poches"><h3>Poches</h3><div class="choix" data-choix="poches"></div></div>
+      <label class="coche" for="doublure" data-si="doublure"><input type="checkbox" id="doublure">Doubler le vêtement</label>
     </fieldset>
     <fieldset>
       <legend>Mesures</legend>
       <label class="ligne" for="standard">Partir d'une taille<select id="standard"></select></label>
       <label class="ligne" for="personne" id="l-personne" hidden>Ou d'une personne<select id="personne"></select></label>
       <div class="grille" id="g-mesures"></div>
-      <details data-pour="robe haut"><summary>Mesures détaillées du buste</summary><div class="grille" id="g-buste"></div></details>
+      <details data-si="haut"><summary>Mesures détaillées du buste et des bras</summary><div class="grille" id="g-buste"></div></details>
       <p class="aide">Mesures en cm, prises au plus près sans serrer. La longueur va de la taille à l'ourlet.</p>
     </fieldset>
     <fieldset>

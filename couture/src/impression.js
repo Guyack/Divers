@@ -27,17 +27,20 @@ function dessiner(piece, infos, gros = 1) {
   if (piece.pli) {
     const [a, b] = piece.pli;
     t('repere', [a, [a[0] + 1.2, a[1]], [b[0] + 1.2, b[1]], b]);
-    textes.push({ x: a[0] + 1.4 + 0.4 * gros, y: (a[1] + b[1]) / 2 + 4, s: 'À placer sur la pliure du tissu', c: 0.45 * gros, vertical: true });
+    const long = b[1] - a[1] > 14;
+    textes.push({ x: a[0] + (long ? 1.4 + 0.4 * gros : 0.9), y: long ? (a[1] + b[1]) / 2 + 4 : b[1] - 0.4, s: long ? 'À placer sur la pliure du tissu' : 'Pliure', c: 0.45 * (long ? gros : 1), vertical: true });
   }
   if (piece.pliure) t('couture', piece.pliure);
   const [x, y] = piece.texte;
+  if (piece.sobre) gros = Math.min(gros, 1.15) * (piece.petit ? 0.62 : 0.85);
   if (piece.etroit) gros = Math.min(gros, 1.15) * 0.85;
-  if (piece.reperes) {
+  if (piece.vertical) textes.push({ x, y, s: `${piece.titre} : ${piece.consigne.toLowerCase()}`, c: 0.6 * gros, vertical: true });
+  else if (piece.reperes) {
     textes.push({ x, y, s: `${piece.titre} : ${piece.consigne.toLowerCase()}`, c: 0.6 * gros });
     for (const [rx, s] of piece.reperes) textes.push({ x: rx + 0.2, y: piece.h - 0.3, s, c: 0.4 * gros });
   } else {
     textes.push({ x, y, s: piece.titre, c: 1.1 * gros });
-    [piece.consigne, ...infos, ...piece.notes].forEach((s, i) => textes.push({ x, y: y + (1 + i * 0.75) * gros, s, c: 0.45 * gros }));
+    [piece.consigne, ...(piece.sobre ? [] : infos), ...piece.notes].forEach((s, i) => textes.push({ x, y: y + (1 + i * 0.75) * gros, s, c: 0.45 * gros }));
   }
   return { traits, textes, b: boite(piece.coupe) };
 }

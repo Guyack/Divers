@@ -61,7 +61,7 @@ export function planDeCoupe(patron, laize, sens = false) {
   const essais = [];
   for (const plie of [true, false]) for (const enTravers of patron.ceinture ? [false, true] : [false]) {
     const formes = [];
-    for (const q of patron.pieces) {
+    for (const q of patron.pieces) for (let fois = 0; fois < (q.fois ?? 1); fois++) {
       const pli = !!q.pli;
       if (q.id === 'ceinture') {
         const b = boite(q.coupe);
