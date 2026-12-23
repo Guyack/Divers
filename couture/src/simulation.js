@@ -72,6 +72,7 @@ export function creerSimulation(m, corps, tissu) {
     tension() {
       const t = new Float32Array(n), p = new Float32Array(n);
       for (let k = 0; k < nl; k++) {
+        if (ll[k] < 0.8) continue; // arête trop courte pour une mesure fiable
         const a = li[k], b = lj[k], e = Math.hypot(x[b] - x[a], x[b + 1] - x[a + 1], x[b + 2] - x[a + 2]) / ll[k] - 1;
         t[a / 3] += e; t[b / 3] += e; p[a / 3]++; p[b / 3]++;
       }

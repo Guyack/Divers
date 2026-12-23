@@ -31,25 +31,32 @@ function monotone(xs, ys) {
   };
 }
 
-export function creerCorps({ taille: W, hanches: H, hautHanches: hh }) {
-  const forte = Math.max(W, H), buste = Math.max(W + 8, H * 0.95);
+export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: Bu, longueurDos, epaule, carrure, hauteurPoitrine, encolure }) {
+  const forte = Math.max(W, H);
+  const yE = longueurDos + 1;                                   // pointe d'épaule côté cou
+  const cou = encolure / 6 + 0.3, bout = cou + (epaule - 0.3) * 0.95, k = Bu / 92;
+  const yP = Math.min(yE - 21, Math.max(12, yE - hauteurPoitrine * 0.93)), r = encolure / 2 / Math.PI;
   // [hauteur, périmètre, profondeur avant / largeur, profondeur arrière / largeur]
-  const cles = [
+  const tours = [
     [-hh - 15, forte * 0.86, 0.6, 0.72],
     [-hh - 9, forte * 0.965, 0.6, 0.76],
     [-hh, H, 0.62, 0.8],
     [-hh * 0.5, W + (H - W) * 0.66, 0.68, 0.72],
     [-3, W + (H - W) * 0.07, 0.72, 0.68],
     [0, W, 0.72, 0.66],
-    [4, W + Math.max(0, buste - W) * 0.05, 0.72, 0.66],
-    [16, buste, 0.8, 0.62],
-    [24, buste * 0.93, 0.66, 0.62],
-    [31, buste * 0.9, 0.42, 0.5],
-    [35, buste * 0.72, 0.38, 0.5],
-    [38.5, buste * 0.47, 0.6, 0.75],
-    [41, 38, 0.95, 1],
-    [46, 34, 1, 1],
+    [3, W + (Bu - W) * 0.08, 0.72, 0.66],
+    [yP, Bu, 0.8, 0.64],
+    [yE - 19.5, Bu * 0.965, 0.7, 0.64],
   ].map(([y, P, f, b]) => { const a = P / perimetre(1, f, b); return [y, a, a * f, a * b]; });
+  // Au-dessus des bras : largeur, profondeur devant et derrière données directement.
+  const cles = [...tours,
+    [yE - 11, carrure / 2 + 0.2, 8.6 * k, 9.2 * k],
+    [yE - 4.4, bout, 6.2 * k ** 0.5, 7.6 * k ** 0.5],
+    [yE - 2.2, (bout + cou) / 2, 5.6 * k ** 0.5, 7 * k ** 0.5],
+    [yE, cou, r * 0.95, r * 1.12],
+    [yE + 2, r, r, r],
+    [yE + 7, r * 0.95, r * 0.95, r * 0.95],
+  ];
   const ys = cles.map((c) => c[0]);
   const fA = monotone(ys, cles.map((c) => c[1])), fF = monotone(ys, cles.map((c) => c[2])), fB = monotone(ys, cles.map((c) => c[3]));
   const bas = ys[0], haut = ys.at(-1), n = Math.round((haut - bas) / PAS);
@@ -59,7 +66,7 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh }) {
   const section = (y) => { const v = Math.min(haut, Math.max(bas, y)); return [fA(v), fF(v), fB(v)]; };
 
   return {
-    bas, haut, section,
+    bas, haut, section, yEpaule: yE, yPoitrine: yP,
     // Une ceinture un peu large descend vers les hanches ; sans creux de taille, on la tient en place.
     retenue: H - W > 8 ? -hh * 0.6 : -1.5,
     tour: (y) => perimetre(...section(y)),
@@ -68,6 +75,16 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh }) {
       const [a, f, b] = section(y), x = Math.sin(t), z = Math.cos(t);
       const r = k / rayonSection(a, z > 0 ? f : b, x, z);
       return [x * r, z * r];
+    },
+    /** Point de la surface à la distance d du milieu devant (ou dos), mesurée le long du corps. */
+    aplati(y, d, dos, k = 1) {
+      let l = 0, p = null;
+      for (let i = 0; i <= 40; i++) {
+        const t = (i / 40) * (Math.PI / 2), q = this.surface(y, dos ? Math.PI - t : t, k);
+        if (p) { const s = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l + s >= d) { const u = (d - l) / s; return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]; } l += s; }
+        p = q;
+      }
+      return p;
     },
     /** Repousse un point hors du buste. Écrit la normale dans `sortie`, renvoie la profondeur corrigée. */
     repousser(pos, i, epaisseur, sortie) {

@@ -2,52 +2,69 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Atelier jupe</title>
-<meta name="claude:search" content="Atelier de couture en français pour créer une jupe sur mesure. On règle les mesures, l'évasement et le tissu ; la jupe est cousue virtuellement sur un buste en 3D et le patron s'imprime à l'échelle 1 en PDF A4, A0 ou projecteur. Scène rose, buste en toile. Patron de couture, 3D, sur mesure.">
+<title>Atelier couture</title>
+<meta name="claude:search" content="Atelier de couture numérique en français. On crée une jupe, une robe ou un haut sur mesure : le vêtement est cousu virtuellement sur un buste en 3D, avec patron PDF à l'échelle 1 (A4, A0, projecteur), plan de coupe et étapes de montage. Boîte à outils : jupe cercle, plis, fronces, boutonnières, biais. Carnet de mesures, projets, tissus et courses. Scène rose, buste en toile.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>Atelier jupe</h1>
-  <nav role="tablist" aria-label="Affichage">
-    <button role="tab" id="onglet-3d" aria-controls="vue-3d" aria-selected="true">Essayage 3D</button>
-    <button role="tab" id="onglet-patron" aria-controls="vue-patron" aria-selected="false">Patron</button>
+  <h1>Atelier couture</h1>
+  <nav id="menu" aria-label="Sections">
+    <a href="#modele" aria-current="page">Modèle</a><a href="#outils">Outils</a><a href="#carnet">Carnet</a>
   </nav>
 </header>
-<main>
+
+<main id="page-modele">
   <section id="scene">
-    <div id="vue-3d" role="tabpanel" aria-labelledby="onglet-3d">
-      <div id="toile"></div>
-      <p id="etat" role="status">Assemblage de la jupe…</p>
-      <div class="outils">
-        <button data-angle="0">Face</button><button data-angle="1.571">Côté</button><button data-angle="3.1416">Dos</button>
-        <button id="pieces" aria-pressed="false">Pièces à plat</button>
-        <button id="tension" aria-pressed="false">Tension</button>
-      </div>
-      <p id="legende" hidden><span>Souple</span><i></i><span>Tendu (6 %)</span></p>
+    <div class="vues" role="tablist" aria-label="Affichage du modèle">
+      <button role="tab" id="onglet-3d" aria-controls="vue-3d" aria-selected="true">Essayage</button>
+      <button role="tab" id="onglet-patron" aria-controls="vue-patron" aria-selected="false">Patron</button>
+      <button role="tab" id="onglet-coupe" aria-controls="vue-coupe" aria-selected="false">Coupe</button>
+      <button role="tab" id="onglet-montage" aria-controls="vue-montage" aria-selected="false">Montage</button>
     </div>
-    <div id="vue-patron" role="tabpanel" aria-labelledby="onglet-patron" hidden>
-      <div id="planche"></div>
+    <div class="cadre">
+      <div id="vue-3d" role="tabpanel" aria-labelledby="onglet-3d">
+        <div id="toile"></div>
+        <p id="etat" role="status">Assemblage du vêtement…</p>
+        <div class="outils">
+          <button data-angle="0">Face</button><button data-angle="1.571">Côté</button><button data-angle="3.1416">Dos</button>
+          <button id="pieces" aria-pressed="false">À plat</button>
+          <button id="tension" aria-pressed="false">Tension</button>
+        </div>
+        <p id="legende" hidden><span>Souple</span><i></i><span>Tendu (6 %)</span></p>
+      </div>
+      <div id="vue-patron" class="feuille" role="tabpanel" aria-labelledby="onglet-patron" hidden><div id="planche"></div></div>
+      <div id="vue-coupe" class="feuille" role="tabpanel" aria-labelledby="onglet-coupe" hidden><div id="plan"></div></div>
+      <div id="vue-montage" class="feuille" role="tabpanel" aria-labelledby="onglet-montage" hidden><div id="montage"></div></div>
     </div>
   </section>
   <form id="reglages">
     <dl id="chiffres">
       <div><dt>Tour du bas</dt><dd id="c-bas"></dd></div>
       <div><dt>Tissu à prévoir</dt><dd id="c-metrage"></dd></div>
-      <div><dt>Ceinture</dt><dd id="c-ceinture"></dd></div>
+      <div><dt id="t-taille">Taille cousue</dt><dd id="c-taille"></dd></div>
     </dl>
     <fieldset>
-      <legend>Forme</legend>
+      <legend>Vêtement</legend>
+      <div class="choix" id="vetements"></div>
+      <h3>Forme du bas</h3>
       <div class="choix" id="formes"></div>
       <div id="g-forme"></div>
+      <div data-pour="robe haut">
+        <h3>Encolure devant</h3>
+        <div class="choix" id="encolures"></div>
+        <div id="g-encolure"></div>
+      </div>
     </fieldset>
     <fieldset>
       <legend>Mesures</legend>
       <label class="ligne" for="standard">Partir d'une taille<select id="standard"></select></label>
+      <label class="ligne" for="personne" id="l-personne" hidden>Ou d'une personne<select id="personne"></select></label>
       <div class="grille" id="g-mesures"></div>
-      <p class="aide">Tour de taille et de hanches pris au plus près, sans serrer. La longueur va de la taille à l'ourlet.</p>
+      <details data-pour="robe haut"><summary>Mesures détaillées du buste</summary><div class="grille" id="g-buste"></div></details>
+      <p class="aide">Mesures en cm, prises au plus près sans serrer. La longueur va de la taille à l'ourlet.</p>
     </fieldset>
     <fieldset>
       <legend>Tissu</legend>
@@ -55,6 +72,7 @@
       <label class="ligne" for="motif">Imprimé<select id="motif"></select></label>
       <label class="ligne" for="couleur">Couleur<input type="color" id="couleur"></label>
       <label class="ligne" for="laize">Largeur du tissu<select id="laize"><option value="110">110 cm</option><option value="140">140 cm</option><option value="150">150 cm</option></select></label>
+      <label class="coche" for="sens"><input type="checkbox" id="sens">Imprimé ou velours à couper dans un seul sens</label>
     </fieldset>
     <fieldset>
       <legend>Marges de couture</legend>
@@ -64,10 +82,36 @@
       <legend>Imprimer le patron</legend>
       <div class="pdf" id="pdf"></div>
       <p class="aide" id="msg-pdf" role="status">À l'échelle 1, marges comprises. Imprimer à 100 % et vérifier le carré témoin.</p>
-      <p class="aide">Ce tracé n'a encore jamais été cousu : faites une toile d'essai avant de couper le vrai tissu.</p>
+      <p class="aide">Ces tracés n'ont encore jamais été cousus : faites une toile d'essai avant de couper le vrai tissu.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Garder dans le carnet</legend>
+      <label for="nom-projet" class="champ">Nom du projet<input type="text" id="nom-projet" maxlength="80" placeholder="Robe d'été bleue" autocomplete="off"></label>
+      <button type="button" id="garder" class="plein">Enregistrer le projet</button>
+      <p class="aide" id="msg-projet" role="status"></p>
     </fieldset>
     <button type="button" id="reinit" class="discret">Remettre les réglages de départ</button>
   </form>
+</main>
+
+<main id="page-outils" class="page" hidden>
+  <div class="titre"><h2>Outils</h2></div>
+  <div class="corps deux">
+    <div id="liste-outils" role="tablist" aria-label="Calculateurs"></div>
+    <div id="outil" role="tabpanel"></div>
+  </div>
+  <div class="corps">
+    <h2>Aiguille et point selon le tissu</h2>
+    <div id="reperes"></div>
+    <h2>Équivalences de tailles femme</h2>
+    <div id="equivalences"></div>
+    <p class="aide">Repères courants : chaque marque a son barème. Pour coudre, fiez-vous aux mesures plutôt qu'à la taille.</p>
+  </div>
+</main>
+
+<main id="page-carnet" class="page" hidden>
+  <div class="titre"><h2>Carnet</h2><p id="synchro"></p></div>
+  <div class="corps" id="carnet"></div>
 </main>
 <script type="module" src="src/app.js"></script>
 </body>

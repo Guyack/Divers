@@ -1,6 +1,6 @@
 // Mise en page du patron à l'échelle 1 : une « planche » en cm, rendue en SVG (écran) ou en PDF.
 import { boite, unitaire } from './geom.js';
-import { fmt } from './jupe.js';
+import { VETEMENTS, fmt } from './jupe.js';
 import { creerPdf } from './pdf.js';
 
 export const FORMATS = {
@@ -31,6 +31,7 @@ function dessiner(piece, infos, gros = 1) {
   }
   if (piece.pliure) t('couture', piece.pliure);
   const [x, y] = piece.texte;
+  if (piece.etroit) gros = Math.min(gros, 1.15) * 0.85;
   if (piece.reperes) {
     textes.push({ x, y, s: `${piece.titre} : ${piece.consigne.toLowerCase()}`, c: 0.6 * gros });
     for (const [rx, s] of piece.reperes) textes.push({ x: rx + 0.2, y: piece.h - 0.3, s, c: 0.4 * gros });
@@ -41,9 +42,11 @@ function dessiner(piece, infos, gros = 1) {
   return { traits, textes, b: boite(piece.coupe) };
 }
 
+const mesures = (p) => `${p.vetement === 'jupe' ? 'Taille' : `Poitrine ${fmt(p.poitrine)} · taille`} ${fmt(p.taille)} · hanches ${fmt(p.hanches)}`;
+
 function cartouche(patron) {
   const p = patron.params, c = 10;
-  const lignes = ['Jupe sur mesure', `Taille ${fmt(p.taille)} · hanches ${fmt(p.hanches)} · longueur ${fmt(p.longueur)} cm`,
+  const lignes = [`${VETEMENTS[p.vetement]} sur mesure`, `${mesures(p)} · longueur ${fmt(p.longueur)} cm`,
     `Marges comprises : ${fmt(p.marge)} cm, milieu dos ${fmt(p.margeDos)} cm, ourlet ${fmt(p.ourlet)} cm`,
     'Trait plein : couper. Tirets : coudre.', 'Imprimer à 100 %, sans ajuster à la page.', 'Patron non testé : faire une toile avant de couper.'];
   return {
@@ -66,7 +69,7 @@ function tournerDessin(d) { // quart de tour : (x, y) -> (-y, x)
 /** Range les pièces par étagères dans une planche de largeur donnée. */
 export function planche(patron, largeur, avecCartouche = true, gros = 1) {
   const p = patron.params;
-  const infos = [`Taille ${fmt(p.taille)}, hanches ${fmt(p.hanches)}`];
+  const infos = [mesures(p)];
   let blocs = [...(avecCartouche ? [cartouche(patron)] : []), ...patron.pieces.map((q) => dessiner(q, infos, gros))];
   largeur = Math.max(largeur, ...blocs.map((d) => Math.min(d.b.l, d.b.h)));
   blocs = blocs.map((d) => (d.b.l > largeur ? tournerDessin(d) : d)).sort((a, b) => b.b.h - a.b.h);

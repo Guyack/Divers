@@ -112,7 +112,7 @@ export function creerVue(conteneur) {
       uv[2 * k] = s * p[0]; uv[2 * k + 1] = -p[1];
       // Vue éclatée : les pièces à plat, devant et derrière le buste.
       const ecart = pc.dos ? 5 : 0, xb = s * (p[0] + ecart);
-      plat[3 * k] = xb; plat[3 * k + 1] = -p[1] + (ce ? 8 : 0); plat[3 * k + 2] = pc.dos ? -42 : 42;
+      plat[3 * k] = xb; plat[3 * k + 1] = -p[1] + (ce || pc.nom === 'corsage' ? 8 : 0); plat[3 * k + 2] = pc.dos ? -42 : 42;
     });
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(pos, 3));
@@ -124,12 +124,7 @@ export function creerVue(conteneur) {
     // Traits de couture : côtés, milieu dos, pinces, bord de ceinture et ourlet.
     const segs = [];
     const suite = (pc, ids) => { for (let i = 1; i < ids.length; i++) segs.push(pc.base + ids[i - 1], pc.base + ids[i]); };
-    for (const pc of maille.pieces) {
-      if (pc.nom === 'ceinture') continue;
-      suite(pc, pc.ids.cote); suite(pc, pc.ids.taille); suite(pc, pc.ids.ourlet);
-      if (pc.dos) suite(pc, pc.ids.milieu.map((m) => m.i));
-      for (const d of pc.ids.pinces) { suite(pc, d.gauche); suite(pc, [...d.droite, d.gauche.at(-1)]); }
-    }
+    for (const pc of maille.pieces) for (const l of pc.lignes) for (let i = 1; i < l.length; i++) segs.push(pc.base + l[i - 1], pc.base + l[i]);
     const cg = new T.BufferGeometry();
     cg.setAttribute('position', new T.BufferAttribute(new Float32Array(3 * segs.length), 3));
     coutures = new T.LineSegments(cg, mCouture); coutures.frustumCulled = false;
@@ -196,8 +191,8 @@ export function creerVue(conteneur) {
     },
     cadrer(angle) {
       const milieu = -data.L * 0.42, asp = cam.aspect;
-      const d = Math.max((data.L + 78) / 2 / Math.tan((14 * Math.PI) / 180), 105 / 2 / Math.tan((14 * Math.PI) / 180) / asp);
-      orbite.target.set(0, milieu + 10, 0);
+      const d = Math.max((data.L + 94) / 2 / Math.tan((14 * Math.PI) / 180), 105 / 2 / Math.tan((14 * Math.PI) / 180) / asp);
+      orbite.target.set(0, milieu + 12, 0);
       cam.position.set(Math.sin(angle) * d, milieu + 22, Math.cos(angle) * d);
       orbite.update();
     },

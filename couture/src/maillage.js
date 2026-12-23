@@ -1,7 +1,7 @@
 // Transforme les pièces du patron en un maillage de tissu « cousu » :
 // chaque pièce est triangulée à plat, puis les bords assemblés partagent les mêmes particules.
 import cdt2d from '../vendor/cdt2d.js';
-import { dist, longueur, reechantillonner } from './geom.js';
+import { dist, lerp, longueur, pointA } from './geom.js';
 
 function dedans(p, poly) {
   let c = false;
@@ -27,130 +27,162 @@ function trianguler(contour, pas) {
   return { pts, tris: cdt2d(pts, bords, { exterior: false }) };
 }
 
-/** Construit les quatre quarts de jupe et la ceinture. */
+/** Répartit des points sur [0, 1] en gardant les repères imposés (pinces, angles). */
+function graduer(reperes, l, pas) {
+  const r = [...new Set([0, ...reperes, 1].map((v) => +v.toFixed(6)))].sort((a, b) => a - b), out = [0];
+  for (let i = 1; i < r.length; i++) {
+    const n = Math.max(1, Math.round(((r[i] - r[i - 1]) * l) / pas));
+    for (let k = 1; k <= n; k++) out.push(r[i - 1] + ((r[i] - r[i - 1]) * k) / n);
+  }
+  return out;
+}
+const longueurBord = (b) => b.segs.reduce((s, q) => s + longueur(q), 0);
+/** Repères d'un bord : jonctions entre segments, entre 0 et 1. */
+function reperes(b) {
+  const l = longueurBord(b), r = [];
+  let s = 0;
+  for (const q of b.segs.slice(0, -1)) r.push((s += longueur(q)) / l);
+  return r;
+}
+
+/** Triangule une demi-pièce ; `points[nom]` impose les abscisses (0 à 1) d'un bord. */
+function mailleDemi(q, points, pas) {
+  const contour = [], bord = {}, info = [], pinces = [];
+  const ajout = (pt, nom, s, creux = 0) => { contour.push([...pt]); info.push({ nom, s, creux }); return contour.length - 1; };
+  q.bords.forEach((b, ib) => {
+    const l = longueurBord(b), abs = points[b.nom] ?? graduer(reperes(b), l, pas);
+    const ids = (bord[b.nom] = [ib ? contour.length - 1 : ajout(b.segs[0][0], b.nom, 0)]);
+    let s0 = 0;
+    b.segs.forEach((seg, k) => {
+      const ls = longueur(seg), s1 = s0 + ls;
+      for (const a of abs) if (a * l > s0 + 1e-3 && a * l <= s1 + 1e-3) ids.push(ajout(a * l > s1 - 1e-3 ? seg.at(-1) : pointA(seg, a * l - s0), b.nom, a));
+      const P = b.pinces?.[k];
+      if (P) {
+        const n = Math.max(3, Math.round(P.longueur / pas)), gauche = [contour.length - 1], droite = [];
+        for (let i = 1; i <= n; i++) gauche.push(ajout(lerp(P.A, P.T, i / n), b.nom, s1 / l, (P.longueur * i) / n));
+        for (let i = n - 1; i >= 0; i--) droite.unshift(ajout(lerp(P.B, P.T, i / n), b.nom, s1 / l, (P.longueur * i) / n));
+        pinces.push({ gauche, droite });
+      }
+      s0 = s1;
+    });
+  });
+  // Le dernier point referme le contour sur le premier.
+  const der = q.bords.at(-1).nom;
+  contour.pop(); info.pop();
+  bord[der][bord[der].length - 1] = 0;
+  return { ...trianguler(contour, pas), bord, info, pinces, nb: contour.length };
+}
+
+/** Construit le vêtement cousu : corsage, jupe et ceinture selon le patron. */
 export function mailler(patron, corps, pas = 2) {
-  const { devant, dos, params: p } = patron;
-  const nCote = Math.max(8, Math.round(longueur(devant.cote) / pas));
-  const nFente = p.fente > 0 ? Math.max(2, Math.round(p.fente / pas)) : 0;
-  const pieces = [];
-  const parent = [];
+  const p = patron.params;
+  const demi = (zone, dos) => patron.demis.find((q) => q.zone === zone && q.dos === dos);
+  const bordDe = (q, nom) => q.bords.find((b) => b.nom === nom);
+  const pieces = [], parent = [], pos = [];
   const trouver = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
   const souder = (a, b) => { parent[trouver(a)] = trouver(b); };
-  const tourHanches = (h) => corps.tour(Math.max(h, corps.bas));
+  const poser = (m, nom, dos, signe, depart) => {
+    const base = parent.length;
+    m.pts.forEach((pt, i) => { const [x, y, z] = depart(pt, i); pos.push(signe * x, y, z); parent.push(parent.length); });
+    const pc = { nom, dos, signe, base, pts: m.pts, tris: m.tris, bord: m.bord ?? {}, pinces: m.pinces ?? [], lignes: [] };
+    pieces.push(pc);
+    return pc;
+  };
 
-  // Maillage d'un quart, calculé une fois puis reflété à gauche et à droite.
-  function modele(q) {
-    const contour = [], ids = { taille: [], cote: [], ourlet: [], milieu: [], pinces: [] };
-    const h = []; // hauteur et angle de départ des points du bord
-    const ajout = (pt, u, y) => { contour.push(pt); h.push([u, y]); return contour.length - 1; };
-    const total = q.longTaille;
-    let fait = 0;
-    q.taille.forEach((seg, k) => {
-      const l = longueur(seg), n = Math.max(2, Math.round(l / pas)), pts = reechantillonner(seg, n);
-      const P = q.pinces[k];
-      const jambe = P ? Math.max(3, Math.round(P.longueur / pas)) : 0;
-      const debut = k ? 1 : 0; // le premier point d'un segment suivant est déjà posé par la pince
-      for (let i = debut; i <= n; i++) ids.taille.push(ajout(pts[i], (fait + (l * i) / n) / total, 0));
-      fait += l;
-      if (P) {
-        const gauche = [contour.length - 1], droite = [];
-        for (let i = 1; i <= jambe; i++) gauche.push(ajout([P.A[0] + (P.T[0] - P.A[0]) * i / jambe, P.A[1] + (P.T[1] - P.A[1]) * i / jambe], fait / total, -(P.longueur * i) / jambe));
-        for (let i = jambe - 1; i >= 0; i--) droite.unshift(ajout([P.B[0] + (P.T[0] - P.B[0]) * i / jambe, P.B[1] + (P.T[1] - P.B[1]) * i / jambe], fait / total, -(P.longueur * i) / jambe));
-        ids.pinces.push({ gauche, droite });
-        // B appartient aussi à la taille : il est soudé à A.
-      }
-    });
-    const lc = longueur(q.cote), cote = reechantillonner(q.cote, nCote);
-    ids.cote.push(contour.length - 1);
-    for (let i = 1; i <= nCote; i++) ids.cote.push(ajout(cote[i], 1, 1 - ((lc - 0) * i) / nCote));
-    const no = Math.max(4, Math.round(longueur(q.ourlet) / pas)), our = reechantillonner(q.ourlet, no).reverse();
-    ids.ourlet.push(contour.length - 1);
-    for (let i = 1; i <= no; i++) ids.ourlet.push(ajout(our[i], 1 - i / no, -p.longueur));
-    const [mh, mb] = q.milieu, nf = q.dos ? nFente : 0;
-    const coupe = [mb[0], mb[1] - (nf ? p.fente : 0)];
-    const nm = Math.max(4, Math.round(dist(coupe, mh) / pas));
-    ids.milieu.push({ i: contour.length - 1, cousu: !nf });
-    for (let i = 1; i <= nf; i++) { const y = mb[1] - (p.fente * i) / nf; ids.milieu.push({ i: ajout([0, y], 0, -y), cousu: i === nf }); }
-    for (let i = 1; i < nm; i++) { const y = coupe[1] + ((mh[1] - coupe[1]) * i) / nm; ids.milieu.push({ i: ajout([0, y], 0, -y), cousu: true }); }
-    ids.milieu.push({ i: 0, cousu: true });
-    const { pts, tris } = trianguler(contour, pas);
+  // Points communs aux bords à assembler.
+  const jupe = [demi('jupe', false), demi('jupe', true)], corsage = [demi('corsage', false), demi('corsage', true)];
+  const cote = graduer([], longueurBord(bordDe(jupe[0], 'cote')), pas);
+  const tailles = [0, 1].map((k) => graduer([
+    ...reperes(bordDe(jupe[k], 'taille')),
+    ...(corsage[k] ? reperes(bordDe(corsage[k], 'taille')).map((v) => 1 - v) : []),
+  ], jupe[k].longTaille, pas));
 
-    // Position de départ (angle, hauteur) des points intérieurs : moyenne des voisins.
-    const nb = contour.length, uv = pts.map((_, i) => (i < nb ? h[i] : [0.5, -pts[i][1]]));
-    const voisins = pts.map(() => new Set());
-    for (const [a, b, c] of tris) { voisins[a].add(b).add(c); voisins[b].add(a).add(c); voisins[c].add(a).add(b); }
-    for (let k = 0; k < 250; k++) for (let i = nb; i < pts.length; i++) {
-      let u = 0, v = 0;
-      for (const j of voisins[i]) { u += uv[j][0]; v += uv[j][1]; }
-      uv[i] = [u / voisins[i].size, v / voisins[i].size];
-    }
-    return { pts, tris, ids, uv };
-  }
-
-  const tourHaut = patron.chiffres.tourTaille, tourBas = patron.chiffres.tourBas;
-  const tHanche = p.hanches + p.aisanceHanches;
-  // Départ en cône : à chaque hauteur le tissu a déjà sa vraie largeur, donc il ne se froisse pas.
+  // Jupe : départ en cône, chaque hauteur a déjà sa vraie largeur, donc le tissu ne se froisse pas.
+  const tHanche = p.hanches + p.aisanceHanches, { tourTaille, tourBas } = patron.chiffres;
   const libre = p.longueur - p.hautHanches, rh = corps.section(-p.hautHanches);
   const pente = Math.min(0.92, Math.max(0, tourBas - tHanche) / (2 * Math.PI) / libre);
-  const place = (angle, y) => {
+  const cone = (angle, y) => {
     const s = Math.max(0, -y - p.hautHanches), t = s / libre;
     if (!s) {
-      const voulu = tourHaut + (tHanche - tourHaut) * Math.sqrt(Math.max(0, -y / p.hautHanches));
-      const [x, z] = corps.surface(y, angle, Math.max(voulu / tourHanches(y), 1.02) + 0.03);
+      const voulu = tourTaille + (tHanche - tourTaille) * Math.sqrt(Math.max(0, -y / p.hautHanches));
+      const [x, z] = corps.surface(y, angle, Math.max(voulu / corps.tour(y), 1.02) + 0.03);
       return [x, y, z];
     }
     const k = 1.05 + (s * pente) / ((rh[0] + rh[1]) / 2) + 0.012 * t * Math.sin(angle * 8 + 0.4);
     const [x, z] = corps.surface(-p.hautHanches, angle, k);
     return [x, -p.hautHanches - s * Math.sqrt(1 - pente * pente), z];
   };
-
-  const pos = [];
-  function poser(m, nom, versDos, signe) {
-    const base = parent.length;
-    m.uv.forEach(([u, y]) => {
-      const angle = signe * (versDos ? Math.PI - (u * Math.PI) / 2 : (u * Math.PI) / 2);
-      pos.push(...place(angle, y));
-      parent.push(parent.length);
+  const lc = longueurBord(bordDe(jupe[0], 'cote'));
+  const jupes = jupe.map((q, k) => {
+    const m = mailleDemi(q, { taille: tailles[k], cote }, pas);
+    // Position (fraction milieu-côté, hauteur) : connue au bord, moyennée à l'intérieur.
+    const uv = m.pts.map((pt, i) => {
+      if (i >= m.nb) return [0.5, -pt[1]];
+      const { nom, s, creux } = m.info[i];
+      if (nom === 'taille') return [s, -creux];
+      if (nom === 'cote') return [1, 1 - lc * s];
+      if (nom === 'ourlet') return [1 - s, -p.longueur];
+      return [0, -pt[1]];
     });
-    const pc = { nom, dos: versDos, signe, base, pts: m.pts, tris: m.tris, ids: m.ids };
-    pieces.push(pc);
-    return pc;
-  }
-  const mav = modele(devant), mar = modele(dos);
-  const av = [poser(mav, 'devant', false, 1), poser(mav, 'devant', false, -1)];
-  const ar = [poser(mar, 'dos', true, 1), poser(mar, 'dos', true, -1)];
+    const voisins = m.pts.map(() => new Set());
+    for (const [a, b, c] of m.tris) { voisins[a].add(b).add(c); voisins[b].add(a).add(c); voisins[c].add(a).add(b); }
+    for (let n = 0; n < 250; n++) for (let i = m.nb; i < m.pts.length; i++) {
+      let u = 0, v = 0;
+      for (const j of voisins[i]) { u += uv[j][0]; v += uv[j][1]; }
+      uv[i] = [u / voisins[i].size, v / voisins[i].size];
+    }
+    return [1, -1].map((s) => poser(m, 'jupe', q.dos, s, (_, i) => cone(q.dos ? Math.PI - (uv[i][0] * Math.PI) / 2 : (uv[i][0] * Math.PI) / 2, uv[i][1])));
+  });
 
-  for (const q of [...av, ...ar]) for (const d of q.ids.pinces) d.gauche.forEach((g, i) => souder(q.base + g, q.base + (d.droite[i] ?? g)));
-  for (let s = 0; s < 2; s++) av[s].ids.cote.forEach((c, i) => souder(av[s].base + c, ar[s].base + ar[s].ids.cote[i]));
-  av[0].ids.milieu.forEach((m) => souder(av[0].base + m.i, av[1].base + m.i));
-  ar[0].ids.milieu.forEach((m) => m.cousu && souder(ar[0].base + m.i, ar[1].base + m.i));
+  let hauts = null;
+  if (corsage[0]) {
+    const ce = graduer(reperes(bordDe(corsage[0], 'cote')), longueurBord(bordDe(corsage[0], 'cote')), pas);
+    const ep = graduer([], longueurBord(bordDe(corsage[0], 'epaule')), pas);
+    hauts = corsage.map((q, k) => {
+      const m = mailleDemi(q, { taille: tailles[k].map((v) => 1 - v).reverse(), cote: ce, epaule: ep }, pas);
+      const e = corps.yEpaule / q.base;
+      return [1, -1].map((s) => poser(m, 'corsage', q.dos, s, ([x, y]) => { const h = Math.max(-1, -y * e), [a, z] = corps.aplati(h, x, q.dos, 1.07); return [a, h + 0.4, z]; }));
+    });
+  }
+
+  // Coutures : pinces, côtés, épaules, milieux, taille.
+  for (const q of pieces) for (const d of q.pinces) d.gauche.forEach((g, i) => souder(q.base + g, q.base + (d.droite[i] ?? g)));
+  const assembler = (a, b, nom, sauf) => a.bord[nom].forEach((g, i) => i !== sauf && souder(a.base + g, b.base + b.bord[nom][i]));
+  for (const s of [0, 1]) {
+    assembler(jupes[0][s], jupes[1][s], 'cote');
+    if (hauts) {
+      assembler(hauts[0][s], hauts[1][s], 'cote'); assembler(hauts[0][s], hauts[1][s], 'epaule');
+      for (const k of [0, 1]) { const h = hauts[k][s], j = jupes[k][s], t = [...h.bord.taille].reverse(); t.forEach((g, i) => souder(h.base + g, j.base + j.bord.taille[i])); }
+    }
+  }
+  for (const g of [jupes, hauts]) if (g) for (const k of [0, 1]) assembler(g[k][0], g[k][1], 'milieu');
 
   // Ceinture : quatre bandes dont le bas reprend les points de la taille.
-  const rangs = Math.max(2, Math.round(p.ceinture / pas));
   const bandes = [];
-  for (const [q, quart] of [[av[0], devant], [av[1], devant], [ar[0], dos], [ar[1], dos]]) {
-    // Abscisses cumulées le long de la taille, pinces cousues.
-    const t = q.ids.taille, xs = [0];
-    for (let i = 1; i < t.length; i++) {
-      let a = t[i - 1];
-      const d = q.ids.pinces.find((o) => o.gauche[0] === a);
-      if (d) a = d.droite[0];
-      xs.push(xs.at(-1) + dist(q.pts[a], q.pts[t[i]]));
+  if (patron.ceinture) {
+    const rangs = Math.max(2, Math.round(p.ceinture / pas));
+    for (const [q, quart, t] of [0, 1].flatMap((k) => [0, 1].map((s) => [jupes[k][s], jupe[k], tailles[k]]))) {
+      const pts = [], tris = [], larg = t.length;
+      for (let r = 0; r <= rangs; r++) for (const v of t) pts.push([v * quart.longTaille, -(p.ceinture * r) / rangs]);
+      for (let r = 0; r < rangs; r++) for (let i = 0; i < larg - 1; i++) {
+        const a = r * larg + i, b = a + 1, c = a + larg, d = c + 1;
+        if ((i + r) % 2) tris.push([a, b, d], [a, d, c]); else tris.push([a, b, c], [b, d, c]);
+      }
+      const b = poser({ pts, tris }, 'ceinture', q.dos, q.signe, ([x, y]) => { const u = (x / quart.longTaille) * (Math.PI / 2); return cone(q.dos ? Math.PI - u : u, -y); });
+      q.bord.taille.forEach((g, i) => souder(b.base + i, q.base + g));
+      bandes.push({ b, larg });
     }
-    const pts = [], tris = [], ids = [], larg = xs.length;
-    for (let r = 0; r <= rangs; r++) for (let i = 0; i < larg; i++) { pts.push([xs[i], -(p.ceinture * r) / rangs]); ids.push(r * larg + i); }
-    for (let r = 0; r < rangs; r++) for (let i = 0; i < larg - 1; i++) {
-      const a = r * larg + i, b = a + 1, c = a + larg, d = c + 1;
-      if ((i + r) % 2) tris.push([a, b, d], [a, d, c]); else tris.push([a, b, c], [b, d, c]);
+    for (let r = 0; r <= rangs; r++) {
+      const bout = (k) => bandes[k].b.base + r * bandes[k].larg + bandes[k].larg - 1, deb = (k) => bandes[k].b.base + r * bandes[k].larg;
+      souder(bout(0), bout(2)); souder(bout(1), bout(3)); souder(deb(0), deb(1)); souder(deb(2), deb(3));
     }
-    const uv = pts.map(([x, y]) => [x / quart.longTaille, -y]);
-    const b = poser({ pts, tris, uv, ids: {} }, 'ceinture', q.dos, q.signe);
-    t.forEach((g, i) => souder(b.base + i, q.base + g));
-    bandes.push({ b, larg });
   }
-  for (let r = 0; r <= rangs; r++) {
-    const bout = (k) => bandes[k].b.base + r * bandes[k].larg + bandes[k].larg - 1, deb = (k) => bandes[k].b.base + r * bandes[k].larg;
-    souder(bout(0), bout(2)); souder(bout(1), bout(3)); souder(deb(0), deb(1)); souder(deb(2), deb(3));
+  // Traits de couture à dessiner.
+  for (const q of pieces) {
+    if (q.nom === 'ceinture') continue;
+    for (const nom of ['cote', 'epaule', 'ourlet', 'encolure', 'emmanchure', 'taille', 'fente']) if (q.bord[nom]) q.lignes.push(q.bord[nom]);
+    if (q.dos) q.lignes.push(q.bord.milieu);
+    for (const d of q.pinces) q.lignes.push(d.gauche);
   }
 
   // Numérotation compacte des particules.
@@ -180,7 +212,7 @@ export function mailler(patron, corps, pas = 2) {
     for (let e = 0; e < 3; e++) {
       const i = w[e], j = w[(e + 1) % 3], cle = i < j ? i * 1e6 + j : j * 1e6 + i;
       const P = loc[e], Q = loc[(e + 1) % 3], R = loc[(e + 2) % 3];
-      const o = aretes.get(cle) ?? { i: Math.min(i, j), j: Math.max(i, j), l: 0, n: 0, opp: [], ceinture: false, biais: 0 };
+      const o = aretes.get(cle) ?? { i: Math.min(i, j), j: Math.max(i, j), l: 0, n: 0, opp: [], ceinture: false, biais: 0, zone: pc.nom };
       o.l += dist(P, Q); o.n++;
       o.ceinture ||= pc.nom === 'ceinture';
       const an = Math.atan2(Math.abs(Q[1] - P[1]), Math.abs(Q[0] - P[0]));
