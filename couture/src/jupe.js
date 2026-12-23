@@ -10,13 +10,25 @@ import {
 
 export const TAILLES = [34, 36, 38, 40, 42, 44, 46, 48, 50, 52];
 
+export const TAILLES_HOMME = [44, 46, 48, 50, 52, 54, 56, 58, 60];
+
 /** Mesures indicatives d'une taille française, en cm. */
-export function mesuresStandard(t) {
+export function mesuresStandard(t, genre = 'femme') {
+  if (genre === 'homme') {
+    const i = (t - 50) / 2, g = Math.max(0, i - 2); // au-delà du 54, le ventre prend plus vite
+    return {
+      poitrine: 100 + 4 * i, taille: 86 + 4 * i + g, hanches: 101 + 3.4 * i,
+      longueurDos: 46 + 0.4 * i, longueurDevant: 46.5 + 0.5 * i, epaule: 15 + 0.3 * i, carrure: 41 + 1.2 * i,
+      hauteurPoitrine: 25 + 0.5 * i, ecartPoitrine: 21 + 0.6 * i, encolure: 40 + i, bras: 32 + 1.2 * i, poignet: 17.5 + 0.4 * i,
+      montant: 26.5 + 0.4 * i, cuisse: 57 + 2 * i,
+    };
+  }
   const i = (t - 40) / 2, g = Math.max(0, i - 2); // au-delà du 44, les tours augmentent plus vite
   return {
     poitrine: 92 + 4 * i + 2 * g, taille: 72 + 4 * i + 2 * g, hanches: 98 + 4 * i + 2 * g,
     longueurDos: 41.5 + 0.3 * i, longueurDevant: 45 + 0.6 * i, epaule: 12 + 0.2 * i, carrure: 35.5 + i,
     hauteurPoitrine: 27 + 0.7 * i, ecartPoitrine: 18.5 + 0.6 * i, encolure: 36 + i, bras: 28 + 1.3 * i, poignet: 16 + 0.4 * i,
+    montant: 27 + 0.4 * i, cuisse: 57 + 2.2 * i,
   };
 }
 
@@ -24,43 +36,75 @@ export const DEFAUT = {
   ...mesuresStandard(40), hautHanches: 20, longueur: 60,
   aisancePoitrine: 4, aisanceTaille: 1, aisanceHanches: 4, evasement: 12, fente: 0,
   decolleteDevant: 2, decolleteDos: 0, echancrure: 1,
-  fronces: 2, volant: 0, ampleurVolant: 1.6, longueurManche: 24,
+  fronces: 2, volant: 0, ampleurVolant: 1.6, longueurManche: 24, largeurBas: 40,
   ceinture: 4, marge: 1, margeDos: 2, ourlet: 3,
 };
 
 export const BORNES = {
-  poitrine: [70, 160], taille: [50, 150], hanches: [70, 170], hautHanches: [14, 28], longueur: [18, 110],
+  poitrine: [70, 160], taille: [50, 150], hanches: [70, 170], hautHanches: [14, 28], longueur: [18, 115],
   longueurDos: [34, 50], longueurDevant: [35, 60], epaule: [9, 16], carrure: [28, 50],
-  hauteurPoitrine: [20, 40], ecartPoitrine: [14, 30], encolure: [30, 50], bras: [20, 50], poignet: [12, 26],
-  aisancePoitrine: [0, 14], aisanceTaille: [0, 6], aisanceHanches: [0, 16], evasement: [0, 60], fente: [0, 40],
-  decolleteDevant: [0, 14], decolleteDos: [0, 22], echancrure: [0, 6],
-  fronces: [1.3, 2.5], volant: [0, 35], ampleurVolant: [1.2, 2.5], longueurManche: [18, 64],
+  hauteurPoitrine: [20, 40], ecartPoitrine: [14, 30], encolure: [30, 50], bras: [20, 50], poignet: [12, 26], montant: [20, 40], cuisse: [36, 95],
+  aisancePoitrine: [0, 20], aisanceTaille: [0, 6], aisanceHanches: [0, 16], evasement: [0, 60], fente: [0, 40],
+  decolleteDevant: [0, 20], decolleteDos: [0, 22], echancrure: [0, 6],
+  fronces: [1.3, 2.5], volant: [0, 35], ampleurVolant: [1.2, 2.5], longueurManche: [18, 70], largeurBas: [26, 90],
   ceinture: [2, 8], marge: [0, 3], margeDos: [0, 4], ourlet: [0, 8],
 };
 
-export const VETEMENTS = { jupe: 'Jupe', robe: 'Robe', trapeze: 'Robe trapèze', haut: 'Haut à basque', top: 'Top droit' };
+export const VETEMENTS = { jupe: 'Jupe', robe: 'Robe', trapeze: 'Robe trapèze', haut: 'Haut à basque', top: 'Top droit', chemise: 'Chemise', tshirt: 'T-shirt', gilet: 'Gilet', pantalon: 'Pantalon', short: 'Short' };
+export const GENRES = {
+  femme: { nom: 'Femme', tailles: TAILLES, milieu: 40, vetements: ['jupe', 'robe', 'trapeze', 'haut', 'top', 'chemise', 'tshirt', 'pantalon', 'short'] },
+  homme: { nom: 'Homme', tailles: TAILLES_HOMME, milieu: 50, vetements: ['chemise', 'tshirt', 'gilet', 'pantalon', 'short'] },
+};
 export const ENCOLURES = { rond: 'Ronde', v: 'En V', carre: 'Carrée', bateau: 'Bateau', coeur: 'Cœur' };
 /** Options à choix : la première valeur est celle par défaut. */
 export const CHOIX = {
   formeEncolure: ENCOLURES,
   bas: { lisse: 'Lisse', fronce: 'Froncé' },
-  manche: { sans: 'Sans', droite: 'Droites', cloche: 'Cloche', ballon: 'Ballon' },
-  col: { sans: 'Sans col', claudine: 'Col claudine' },
+  manche: { sans: 'Sans', droite: 'Droites', cloche: 'Cloche', ballon: 'Ballon', poignet: 'À poignet' },
+  col: { sans: 'Sans col', claudine: 'Claudine', chemise: 'Chemise', officier: 'Officier' },
   ouverture: { dos: 'Fermé au dos', devant: 'Boutonné devant' },
   poches: { sans: 'Sans', plaquees: 'Plaquées', couture: 'Dans la couture' },
 };
-export const sansTaille = (v) => v === 'trapeze' || v === 'top';
-export const court = (v) => v === 'haut' || v === 'top';
+export const sansTaille = (v) => ['trapeze', 'top', 'chemise', 'tshirt', 'gilet'].includes(v);
+export const court = (v) => ['haut', 'top', 'chemise', 'tshirt', 'gilet'].includes(v);
+export const jambes = (v) => v === 'pantalon' || v === 'short';
+/** Vêtement du bas, monté sur une ceinture. */
+export const enBas = (v) => v === 'jupe' || jambes(v);
+/** Coupes sans pince de poitrine : homme, et t-shirt dont la maille s'étire. */
+export const sansPince = (p) => p.genre === 'homme' || p.vetement === 'tshirt';
+const COL_DEBOUT = ['chemise', 'officier'];
+export const colDebout = (p) => COL_DEBOUT.includes(p.col);
 /** Une option a-t-elle un sens pour ces réglages ? Sert au tracé comme à l'interface. */
 export const POSSIBLE = {
-  bas: (p) => !sansTaille(p.vetement),
-  manche: (p) => p.vetement !== 'jupe',
-  col: (p) => p.vetement !== 'jupe' && p.formeEncolure === 'rond',
-  poches: (p) => !court(p.vetement),
-  volant: (p) => !court(p.vetement) && p.ouverture !== 'devant',
-  fente: (p) => !court(p.vetement) && p.ouverture !== 'devant' && !p.volant,
-  doublure: (p) => !court(p.vetement),
+  ouverture: (p) => !['chemise', 'gilet', 'tshirt'].includes(p.vetement) && !jambes(p.vetement),
+  bas: (p) => !sansTaille(p.vetement) && !jambes(p.vetement),
+  manche: (p) => !enBas(p.vetement) && p.vetement !== 'gilet',
+  col: (p) => !enBas(p.vetement) && p.formeEncolure === 'rond' && !['tshirt', 'gilet'].includes(p.vetement),
+  poches: (p) => !['haut', 'top', 'gilet'].includes(p.vetement),
+  volant: (p) => !court(p.vetement) && !jambes(p.vetement) && p.ouverture !== 'devant',
+  fente: (p) => !court(p.vetement) && !jambes(p.vetement) && p.ouverture !== 'devant' && !p.volant,
+  doublure: (p) => ['jupe', 'robe', 'trapeze', 'gilet'].includes(p.vetement),
 };
+/** Une valeur précise d'une option est-elle disponible ? */
+export function permis(p, cle, v) {
+  if (cle === 'col' && COL_DEBOUT.includes(v)) return p.ouverture === 'devant';
+  if (cle === 'poches' && v === 'couture') return !court(p.vetement);
+  return true;
+}
+/** Réglages de départ d'un vêtement, selon la personne. */
+export function depart(vetement, genre, hh = 20) {
+  const h = genre === 'homme', base = { vetement, manche: 'sans', col: 'sans', ouverture: 'dos', poches: 'sans', volant: 0, fente: 0, bas: 'lisse', evasement: 12, formeEncolure: 'rond', decolleteDevant: 2, decolleteDos: 0, echancrure: 1, aisancePoitrine: 4, aisanceHanches: 4, longueur: 60, longueurManche: 24, doublure: false };
+  return { ...base, ...{
+    haut: { longueur: hh + 1 }, top: { longueur: hh + 4, aisancePoitrine: 8 }, trapeze: { aisancePoitrine: 8 },
+    chemise: { longueur: hh + (h ? 10 : 6), aisancePoitrine: h ? 14 : 10, evasement: h ? 0 : 6, manche: 'poignet', longueurManche: h ? 63 : 58, col: 'chemise', ouverture: 'devant', poches: h ? 'plaquees' : 'sans' },
+    tshirt: { longueur: hh + 5, aisancePoitrine: h ? 10 : 8, evasement: h ? 0 : 4, manche: 'droite', longueurManche: h ? 24 : 20, decolleteDevant: 1 },
+    gilet: { longueur: hh + 1, aisancePoitrine: 8, evasement: 0, formeEncolure: 'v', decolleteDevant: 15, ouverture: 'devant' },
+    pantalon: { longueur: h ? 104 : 101, aisanceHanches: h ? 6 : 4, largeurBas: 40, poches: 'couture' },
+    short: { longueur: 45, aisanceHanches: h ? 6 : 4, largeurBas: 64, poches: 'couture' },
+  }[vetement] };
+}
+/** Tissu conseillé quand on n'en a pas encore choisi un. */
+export const TISSU_CONSEILLE = { chemise: 'oxford', tshirt: 'jersey', gilet: 'tweed', pantalon: 'gabardine', short: 'gabardine' };
 
 /** Ramène des réglages quelconques dans les limites du tracé. */
 export function nettoyer(p) {
@@ -69,16 +113,21 @@ export function nettoyer(p) {
     const v = Number(p?.[k]), [min, max] = BORNES[k];
     r[k] = p?.[k] !== '' && p?.[k] != null && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : DEFAUT[k];
   }
-  r.vetement = Object.hasOwn(VETEMENTS, p?.vetement) ? p.vetement : 'jupe';
+  r.genre = p?.genre === 'homme' ? 'homme' : 'femme';
+  const liste = GENRES[r.genre].vetements;
+  r.vetement = liste.includes(p?.vetement) ? p.vetement : liste[0];
   for (const k in CHOIX) r[k] = Object.hasOwn(CHOIX[k], p?.[k]) ? p[k] : Object.keys(CHOIX[k])[0];
   r.doublure = p?.doublure === true;
-  for (const k of ['bas', 'manche', 'col', 'poches']) if (!POSSIBLE[k](r)) r[k] = Object.keys(CHOIX[k])[0];
+  if (!POSSIBLE.ouverture(r)) r.ouverture = ['chemise', 'gilet'].includes(r.vetement) ? 'devant' : 'dos';
+  for (const k of ['bas', 'manche', 'col', 'poches']) if (!POSSIBLE[k](r) || !permis(r, k, r[k])) r[k] = Object.keys(CHOIX[k])[0];
+  if (colDebout(r)) r.decolleteDevant = r.decolleteDos = r.echancrure = 0; // le pied de col suit la base du cou
   if (!POSSIBLE.volant(r)) r.volant = 0;
   if (!POSSIBLE.doublure(r)) r.doublure = false;
-  r.longueur = Math.max(r.longueur, r.hautHanches + (court(r.vetement) ? 1 : 12));
+  r.longueur = Math.max(r.longueur, jambes(r.vetement) ? r.montant + 7 : r.hautHanches + (court(r.vetement) ? 1 : 12));
+  r.montant = Math.max(r.montant, r.hautHanches + 4);
   r.volant = Math.min(r.volant, r.longueur - r.hautHanches - 8);
   if (r.volant < 5) r.volant = 0;
-  if (r.longueur - r.volant < 38) r.poches = 'sans';
+  if (!court(r.vetement) && r.longueur - r.volant < (jambes(r.vetement) ? 32 : 38)) r.poches = 'sans';
   if (sansTaille(r.vetement)) r.evasement = Math.min(r.evasement, 24); // évasé par le côté seulement
   r.fente = POSSIBLE.fente(r) ? Math.max(0, Math.min(r.fente, r.longueur - r.hautHanches - 3)) : 0;
   return r;
@@ -273,7 +322,7 @@ export function rogner(bords) {
   }).map((b, i, t) => (b.nom === 'milieu' ? { ...b, pts: [t[(i + t.length - 1) % t.length].pts.at(-1), t[(i + 1) % t.length].pts[0]] } : b));
 }
 /** Le milieu est-il sur la pliure du tissu ? */
-export const auPli = (p, dos) => dos === (p.ouverture === 'devant');
+export const auPli = (p, dos) => p.vetement === 'tshirt' || dos === (p.ouverture === 'devant');
 export const consigneMilieu = (p, dos) => (auPli(p, dos) ? 'Couper 1 fois au pli' : 'Couper 2 fois, en miroir');
 export const margeMilieu = (p, dos) => (auPli(p, dos) ? 0 : dos ? p.margeDos : p.marge);
 
@@ -315,7 +364,7 @@ function pieceQuart(q, p, seule) {
 
 export const fmt = (v, d = 1) => Number(v.toFixed(d)).toLocaleString('fr-FR');
 
-function pieceCeinture(p, av, ar) {
+export function pieceCeinture(p, av, ar) {
   const devant = p.ouverture === 'devant'; // la ceinture s'ouvre là où s'ouvre la jupe
   if (devant) [av, ar] = [ar, av];
   const h = p.ceinture * 2, l = 2 * (av + ar) + CROISURE;

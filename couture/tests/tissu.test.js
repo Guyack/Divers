@@ -4,7 +4,7 @@ import { mesuresStandard, nettoyer } from '../src/jupe.js';
 import { tracer } from '../src/modele.js';
 import { creerCorps } from '../src/corps.js';
 import { mailler } from '../src/maillage.js';
-import { TISSUS, creerSimulation } from '../src/simulation.js';
+import { verifierTombe } from './tombe.js';
 
 test('le buste a les mesures demandées', () => {
   const c = creerCorps(nettoyer({ poitrine: 100, taille: 80, hanches: 110, hautHanches: 21 }));
@@ -45,24 +45,4 @@ for (const [nom, o, tissu] of [
   ['robe trapèze à volant, manches ballon', { vetement: 'trapeze', volant: 12, longueur: 55, manche: 'ballon', aisancePoitrine: 8 }, 'popeline'],
   ['robe grande taille à manches longues', { ...mesuresStandard(52), vetement: 'robe', manche: 'droite', longueurManche: 60, ouverture: 'devant' }, 'lainage'],
   ['petit top à manches cloche', { ...mesuresStandard(34), vetement: 'top', longueur: 24, manche: 'cloche', longueurManche: 45, aisancePoitrine: 8, col: 'claudine' }, 'viscose'],
-]) test(`tombé stable : ${nom}`, () => {
-  const j = tracer(o), c = creerCorps(j.params), m = mailler(j, c, 2.6), s = creerSimulation(m, c, TISSUS[tissu]);
-  for (let i = 0; i < 240; i++) s.avancer();
-  assert.ok(s.x.every(Number.isFinite), 'positions valides');
-  assert.ok(s.vitesse < 3, `au repos (${s.vitesse.toFixed(2)} cm/s)`);
-  const t = [...s.tension()].sort((a, b) => a - b);
-  assert.ok(t[t.length >> 1] < 0.01, 'le tissu ne s’allonge pas');
-  const n = [0, 0, 0], copie = Float64Array.from(s.x);
-  let pire = 0;
-  for (let i = 0; i < copie.length; i += 3) pire = Math.max(pire, c.repousser(copie, i, 0, n));
-  if (c.bras) for (let i = 0; i < copie.length; i += 3) pire = Math.max(pire, c.repousserBras(copie, i, 0, n));
-  assert.ok(pire < 0.2, `le tissu ne traverse pas le buste (${pire.toFixed(2)} cm)`);
-  if (!m.taille.length) { // robe ou haut : le vêtement tient par les épaules
-    let haut = -Infinity;
-    for (let i = 1; i < s.x.length; i += 3) haut = Math.max(haut, s.x[i]);
-    assert.ok(Math.abs(haut - c.yEpaule) < 3, `épaules en place (${haut.toFixed(1)} pour ${c.yEpaule})`);
-    return;
-  }
-  const taille = m.taille.map((i) => s.x[i + 1]);
-  assert.ok(Math.min(...taille) > -13 && Math.max(...taille) < 6, 'la ceinture tient');
-});
+]) test(`tombé stable : ${nom}`, () => verifierTombe(o, tissu));

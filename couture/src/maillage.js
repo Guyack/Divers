@@ -115,7 +115,8 @@ export function mailler(patron, corps, pas = 2) {
   };
 
   // Points communs aux bords à assembler.
-  const jupe = [demi('jupe', false), demi('jupe', true)].filter(Boolean), longs = [demi('long', false), demi('long', true)].filter(Boolean);
+  const enJambes = !!demi('jambe', false), zoneBas = enJambes ? 'jambe' : 'jupe';
+  const jupe = [demi(zoneBas, false), demi(zoneBas, true)].filter(Boolean), longs = [demi('long', false), demi('long', true)].filter(Boolean);
   const corsage = longs.length ? longs : [demi('corsage', false), demi('corsage', true)];
   const volants = [demi('volant', false), demi('volant', true)], lBas = patron.lBas, bas = jupe.length ? jupe : longs;
   // Un bord froncé ou soutenu garde les mêmes proportions que le bord qui le reçoit.
@@ -142,7 +143,33 @@ export function mailler(patron, corps, pas = 2) {
     return [x, -p.hautHanches - s * Math.sqrt(1 - pente * pente), z];
   };
   const lc = longueurBord(bordDe(bas[0], 'cote'));
+  // Pantalon : chaque pièce s'enroule sur le bassin, puis autour de sa jambe.
+  const entre = enJambes && graduer([], longueurBord(bordDe(jupe[0], 'entrejambe')), pas), gf = jupe.map((q) => enJambes && graduer([], longueurBord(bordDe(q, 'fourche')), pas));
+  const bordA = (q, noms, y) => {
+    let proche = null;
+    for (const nom of noms) for (const s of bordDe(q, nom).segs) for (let i = 1; i < s.length; i++) {
+      const [a, b] = [s[i - 1], s[i]], f = Math.min(1, Math.max(0, (y - a[1]) / (b[1] - a[1] || 1e-9))), e = Math.abs(a[1] + (b[1] - a[1]) * f - y);
+      if (!proche || e < proche.e - 1e-6) proche = { e, x: a[0] + (b[0] - a[0]) * f };
+    }
+    return proche.x;
+  };
+  // Un pantalon s'arrête là où le bassin remplit sa taille : partir de là évite qu'il se tasse en glissant.
+  let descente = 0;
+  if (enJambes) while (descente < 9 && corps.tour(-descente) < 2 * jupe.reduce((s, q) => s + q.longTaille, 0)) descente += 0.25;
+  const surJambe = (q, x, y) => {
+    const dedans = (d) => bordA(d, y < p.montant ? ['fourche'] : ['entrejambe'], y), dehors = (d) => bordA(d, ['cote'], y);
+    const xi = dedans(q), t = Math.min(1, Math.max(0, (x - xi) / Math.max(1, dehors(q) - xi))), tour = jupe.reduce((s, d) => s + dehors(d) - dedans(d), 0), h = -y - descente;
+    const u = (t * Math.PI) / 2, S = corps.surface(Math.max(h, -p.montant), q.dos ? Math.PI - u : u, Math.max(1.04, (2 * tour) / corps.tour(Math.max(h, -p.montant))));
+    const hj = Math.min(h, -p.montant - 0.01), tj = y < p.montant ? jupe.reduce((s, d) => s + d.cuisse, 0) : tour;
+    const R = Math.max(corps.jambe.rayon(hj) + 0.35, tj / 2 / Math.PI), cx = Math.max(corps.jambe.cx(hj), R + 0.15);
+    const J = [cx - Math.cos(t * Math.PI) * R, Math.sin(t * Math.PI) * R * (q.dos ? -1 : 1)], w = Math.min(1, Math.max(0, (y - p.hautHanches) / (p.montant - p.hautHanches)));
+    return [S[0] * (1 - w) + J[0] * w, h, S[1] * (1 - w) + J[1] * w];
+  };
   const jupes = jupe.map((q, k) => {
+    if (enJambes) {
+      const m = mailleDemi(q, { taille: tailles[k], cote, ourlet: ourlets[k], entrejambe: entre, fourche: gf[k] }, pas);
+      return [1, -1].map((s) => poser(m, 'jambe', q.dos, s, ([x, y]) => surJambe(q, x, y), [q.dos ? 14 : 7, 0]));
+    }
     const m = mailleDemi(q, { taille: tailles[k], cote, ourlet: ourlets[k] }, pas);
     // Position (fraction milieu-côté, hauteur) : connue au bord, moyennée à l'intérieur.
     const uv = m.pts.map((pt, i) => {
@@ -214,7 +241,6 @@ export function mailler(patron, corps, pas = 2) {
         return [A[0] + d[0] * (y - 4) + n[0] * u, A[1] + d[1] * (y - 4) + n[1] * u, A[2] + Math.sin(a) * r];
       }, [58, (corsage[0].base ?? 40) - 6]);
       pc.sens = -1;
-      if (M.serre < 1) pc.serre = { bord: new Set(m.bord.ourlet), k: M.serre };
       return pc;
     });
   }
@@ -224,6 +250,7 @@ export function mailler(patron, corps, pas = 2) {
   const assembler = (a, b, nom, sauf) => a.bord[nom].forEach((g, i) => i !== sauf && souder(a.base + g, b.base + b.bord[nom][i]));
   for (const s of [0, 1]) {
     if (jupe.length) assembler(jupes[0][s], jupes[1][s], 'cote');
+    if (enJambes) assembler(jupes[0][s], jupes[1][s], 'entrejambe');
     if (vols) for (const k of [0, 1]) {
       const b = (jupe.length ? jupes : hauts)[k][s], v = vols[k][s];
       [...b.bord.ourlet].reverse().forEach((g, i) => souder(b.base + g, v.base + v.bord.haut[i]));
@@ -240,10 +267,10 @@ export function mailler(patron, corps, pas = 2) {
       if (jupe.length) for (const k of [0, 1]) { const h = hauts[k][s], j = jupes[k][s], t = [...h.bord.taille].reverse(); t.forEach((g, i) => souder(h.base + g, j.base + j.bord.taille[i])); }
     }
   }
-  for (const g of [jupes, hauts, vols]) if (g?.length) for (const k of [0, 1]) assembler(g[k][0], g[k][1], 'milieu');
+  for (const g of [jupes, hauts, vols]) if (g?.length) for (const k of [0, 1]) assembler(g[k][0], g[k][1], enJambes ? 'fourche' : 'milieu');
 
   // Ceinture : quatre bandes dont le bas reprend les points de la taille.
-  const bandes = [];
+  const bandes = [], rubans = {};
   if (patron.ceinture) {
     const rangs = Math.max(2, Math.round(p.ceinture / pas));
     for (const [q, quart, t] of [0, 1].flatMap((k) => [0, 1].map((s) => [jupes[k][s], jupe[k], tailles[k]]))) {
@@ -253,31 +280,73 @@ export function mailler(patron, corps, pas = 2) {
         const a = r * larg + i, b = a + 1, c = a + larg, d = c + 1;
         if ((i + r) % 2) tris.push([a, b, d], [a, d, c]); else tris.push([a, b, c], [b, d, c]);
       }
-      const b = poser({ pts, tris }, 'ceinture', q.dos, q.signe, ([x, y]) => { const u = (x / quart.longTaille) * (Math.PI / 2); return cone(q.dos ? Math.PI - u : u, -y); }, [0, 8]);
+      const b = poser({ pts, tris }, 'ceinture', q.dos, q.signe, ([x, y]) => { const u = (x / quart.longTaille) * (Math.PI / 2); return cone(q.dos ? Math.PI - u : u, -y - descente); }, [q.nom === 'jambe' ? (q.dos ? 14 : 7) : 0, 8]);
+      b.raide = true;
       q.bord.taille.forEach((g, i) => souder(b.base + i, q.base + g));
       bandes.push({ b, larg });
     }
+    rubans.ceinture = [bandes.slice(0, 2).map((v) => v.b), bandes.slice(2).map((v) => v.b)];
     for (let r = 0; r <= rangs; r++) {
       const bout = (k) => bandes[k].b.base + r * bandes[k].larg + bandes[k].larg - 1, deb = (k) => bandes[k].b.base + r * bandes[k].larg;
       souder(bout(0), bout(2)); souder(bout(1), bout(3)); souder(deb(0), deb(1)); souder(deb(2), deb(3));
     }
   }
+  // Ruban droit cousu sur une suite de points : pied de col et poignets.
+  const ruban = (nom, dos, signe, ids, abs, large, rangs, depart, decal, base) => {
+    const n = ids.length, pts = [], tris = [], lieu = ids.map((g) => [pos[3 * g] * signe, pos[3 * g + 1], pos[3 * g + 2]]);
+    for (let r = 0; r <= rangs; r++) for (const v of abs) pts.push([v, (large * r) / rangs]);
+    for (let r = 0; r < rangs; r++) for (let i = 0; i < n - 1; i++) { const a = r * n + i, b = a + 1, c = a + n, d = c + 1; if ((i + r) % 2) tris.push([a, b, d], [a, d, c]); else tris.push([a, b, c], [b, d, c]); }
+    const pc = poser({ pts, tris }, nom, dos, signe, (_, i) => depart(lieu[i % n], Math.floor(i / n) / rangs), decal);
+    const rang = (r) => Array.from({ length: n }, (_, i) => pc.base + r * n + i);
+    ids.forEach((g, i) => souder(g, pc.base + i));
+    pc.raide = true;
+    pc.lignes.push(rang(0).map((g) => g - pc.base), rang(rangs).map((g) => g - pc.base));
+    return { pc, rang, n, rangs };
+  };
+  let tombant = null;
+  if (patron.col) {
+    // Du milieu dos au milieu devant, en suivant l'encolure cousue.
+    const h = patron.col.h, cols = [0, 1].map((s) => {
+      const d = hauts[1][s], a = hauts[0][s], ids = [...d.bord.encolure.map((g) => d.base + g), ...[...a.bord.encolure].reverse().slice(1).map((g) => a.base + g)];
+      const abs = [0], loc = [...d.bord.encolure.map((g) => d.pts[g])], loc2 = [...a.bord.encolure].reverse().map((g) => a.pts[g]);
+      for (const l of [loc, loc2]) for (let i = 1; i < l.length; i++) abs.push(abs.at(-1) + dist(l[i - 1], l[i]));
+      const r = ruban('pied', true, d.signe, ids, abs, h, 3, ([x, y, z], v) => [x * (1 - 0.04 * v), y + h * v, z * (1 - 0.04 * v)], [0, (corsage[0].base ?? 40) + 12]);
+      r.pc.sens = 1; // le haut du ruban est compté vers le bas de la feuille
+      return r;
+    });
+    for (let v = 0; v <= 3; v++) for (const i of [0, cols[0].n - 1]) souder(cols[0].rang(v)[i], cols[1].rang(v)[i]);
+    // Le tombant part du bord haut, du devant droit au devant gauche en passant par le dos.
+    if (patron.col.tombant) tombant = { ...patron.col.tombant, bord: [...cols[0].rang(3)].reverse().concat(cols[1].rang(3).slice(1)) };
+  }
+  if (bras && M.poignet) for (const q of bras) {
+    const { d, A } = corps.bras, ids = q.bord.ourlet.map((g) => q.base + g), n = ids.length, abs = q.bord.ourlet.map((_, i) => (M.poignet * i) / (n - 1) - M.poignet / 2), rp = M.poignet / 2 / Math.PI;
+    const r = ruban('poignet', false, q.signe, ids, abs, M.hp, M.hp > 4 ? 3 : 2, ([x, y, z], v) => {
+      const s = (x - A[0]) * d[0] + (y - A[1]) * d[1], c = [A[0] + d[0] * s, A[1] + d[1] * s, A[2]], e = [x - c[0], y - c[1], z - c[2]], l = Math.hypot(...e) || 1;
+      return [0, 1, 2].map((k) => c[k] + (e[k] / l) * rp + (k < 2 ? d[k] * M.hp * v : 0));
+    }, [58, (corsage[0].base ?? 40) - 6 - M.L - 3]);
+    r.pc.sens = 1;
+    for (let v = 0; v <= r.rangs; v++) souder(r.rang(v)[0], r.rang(v)[n - 1]);
+  }
+
   // Traits de couture à dessiner.
   for (const q of pieces) {
-    if (q.nom === 'ceinture') continue;
-    for (const nom of ['cote', 'epaule', 'ourlet', 'encolure', 'emmanchure', 'taille', 'fente', 'dessous']) if (q.bord[nom]) q.lignes.push(q.bord[nom]);
-    if (q.dos && q.nom !== 'volant' && p.ouverture !== 'devant') q.lignes.push(q.bord.milieu);
+    if (['ceinture', 'pied', 'poignet'].includes(q.nom)) continue;
+    for (const nom of ['cote', 'epaule', 'ourlet', 'encolure', 'emmanchure', 'taille', 'fente', 'dessous', 'entrejambe', 'fourche']) if (q.bord[nom]) q.lignes.push(q.bord[nom]);
+    if (q.dos && q.bord.milieu && q.nom !== 'volant' && p.ouverture !== 'devant' && p.vetement !== 'tshirt') q.lignes.push(q.bord.milieu);
     for (const d of q.pinces) q.lignes.push(d.gauche);
   }
 
   // Pièces rapportées (col, poches), boutons et surpiqûres : posés sur le tissu, ils le suivent.
-  const zones = { jupe: jupes, corsage: hauts, long: hauts }, ajouts = [], boutons = [];
+  const zones = { jupe: jupes, jambe: jupes, corsage: hauts, long: hauts, ceinture: rubans.ceinture }, ajouts = [], boutons = [];
   for (const a of patron.ajouts) {
-    const m = trianguler(a.contour.filter((q, i, t) => dist(q, t[(i + 1) % t.length]) > 0.05), pas);
-    for (const pc of zones[a.zone][a.dos ? 1 : 0]) ajouts.push({ pc, pts: m.pts, tris: m.tris, nb: m.pts.length, lies: attacher(pc, m.pts), contour: attacher(pc, reechantillonner([...a.contour, a.contour[0]], 90)) });
+    const seuls = (t) => (a.seul ? t.slice(0, 1) : t);
+    // Le bord est découpé au pas du tissu : la pièce suit les plis, et aucun point intérieur ne tombe dessus.
+    const net = a.contour.filter((q, i, t) => dist(q, t[(i + 1) % t.length]) > 0.05), fin = Math.min(pas, 1.5);
+    const m = trianguler(net.flatMap((q, i) => { const s = net[(i + 1) % net.length], k = Math.ceil(dist(q, s) / fin); return Array.from({ length: k }, (_, j) => [q[0] + ((s[0] - q[0]) * j) / k, q[1] + ((s[1] - q[1]) * j) / k]); }), fin);
+    for (const pc of seuls(zones[a.zone][a.dos ? 1 : 0])) ajouts.push({ pc, id: a.id, plat: !!a.plat, pts: m.pts, tris: m.tris, nb: m.pts.length, lies: attacher(pc, m.pts), contour: attacher(pc, reechantillonner([...a.contour, a.contour[0]], 90)) });
   }
   for (const b of patron.boutons) boutons.push(attacher(zones[b.zone][0][0], [b.p])[0]);
-  const surpiqures = patron.traits.flatMap((t) => zones[t.zone][0].map((pc) => attacher(pc, reechantillonner(t.pts, 40))));
+  const surpiqures = patron.traits.flatMap((t) => (t.seul ? zones[t.zone][0].slice(0, 1) : zones[t.zone][0]).map((pc) => attacher(pc, reechantillonner(t.pts, 40))));
 
   // Numérotation compacte des particules.
   const num = new Map(), particule = new Int32Array(parent.length), x = [], cpt = [];
@@ -292,7 +361,7 @@ export function mailler(patron, corps, pas = 2) {
 
   // Triangles, arêtes (longueur au repos lue sur le patron) et plis entre triangles voisins.
   const tris = [], triPlat = [], aretes = new Map();
-  for (const pc of pieces) for (const t of pc.tris) {
+  for (const pc of pieces) { pc.debut = 3 * triPlat.length; for (const t of pc.tris) {
     // Orientation : normale vers l'extérieur du vêtement.
     let [a, b, c] = t;
     const A = pc.pts[a], B = pc.pts[b], Cc = pc.pts[c];
@@ -307,16 +376,16 @@ export function mailler(patron, corps, pas = 2) {
       const i = w[e], j = w[(e + 1) % 3], cle = i < j ? i * 1e6 + j : j * 1e6 + i;
       const P = loc[e], Q = loc[(e + 1) % 3], R = loc[(e + 2) % 3];
       const o = aretes.get(cle) ?? { i: Math.min(i, j), j: Math.max(i, j), l: 0, n: 0, opp: [], ceinture: false, biais: 0, zone: pc.nom };
-      const lpq = dist(P, Q) * (pc.serre && pc.serre.bord.has([a, b, c][e]) && pc.serre.bord.has([a, b, c][(e + 1) % 3]) ? pc.serre.k : 1);
+      const lpq = dist(P, Q);
       o.l += lpq; o.n++; o.min = Math.min(o.min ?? Infinity, lpq); o.max = Math.max(o.max ?? 0, lpq);
-      o.ceinture ||= pc.nom === 'ceinture';
+      o.ceinture ||= !!pc.raide;
       const an = Math.atan2(Math.abs(Q[1] - P[1]), Math.abs(Q[0] - P[0]));
       o.biais = Math.max(o.biais, Math.sin(2 * an) ** 2);
       const [m, d1, d2] = i < j ? [P, dist(P, R), dist(Q, R)] : [Q, dist(Q, R), dist(P, R)];
       o.opp.push({ k: w[(e + 2) % 3], d1, d2, m });
       aretes.set(cle, o);
     }
-  }
+  } pc.nombre = 3 * triPlat.length - pc.debut; }
   const liens = [], plis = [];
   for (const o of aretes.values()) {
     const l = o.max > o.min * 1.12 ? o.min : o.l / o.n; // fronces : le bord le plus court commande
@@ -327,5 +396,16 @@ export function mailler(patron, corps, pas = 2) {
     }
   }
   const taille = [...new Set(bandes.flatMap(({ b, larg }) => Array.from({ length: larg }, (_, i) => 3 * particule[b.base + i])))];
-  return { taille, ajouts, boutons, surpiqures, positions: Float64Array.from(x), particule, pieces, tris, triPlat, liens, plis };
+  // Une couture et ses marges se plient moins que le tissu seul : on la raidit dans sa longueur.
+  const raides = new Map();
+  for (const pc of pieces) for (const nom of ['cote', 'entrejambe']) {
+    const b = pc.bord?.[nom];
+    if (b) for (const saut of [2, 5]) for (let i = 0; i + saut < b.length; i++) {
+      const u = particule[pc.base + b[i]], w = particule[pc.base + b[i + saut]], cle = Math.min(u, w) * 1e6 + Math.max(u, w), l = dist(pc.pts[b[i]], pc.pts[b[i + saut]]), o = raides.get(cle);
+      if (o) { o.l = (o.l * o.nb + l) / (o.nb + 1); o.nb++; } else raides.set(cle, { i: u, j: w, l, nb: 1, couture: true });
+    }
+  }
+  plis.push(...raides.values());
+  if (tombant) tombant.bord = tombant.bord.map((g) => 3 * particule[g]);
+  return { taille, tombant, ajouts, boutons, surpiqures, positions: Float64Array.from(x), particule, pieces, tris, triPlat, liens, plis };
 }

@@ -1,4 +1,4 @@
-import { AUTRES_MATIERES, EQUIVALENCES, MATIERES, OUTILS } from './outils.js';
+import { AUTRES_MATIERES, EQUIVALENCES, EQUIVALENCES_HOMME, MATIERES, OUTILS } from './outils.js';
 import { $, esc, options } from './ecran.js';
 
 const CLE = 'atelier-outils';
@@ -68,5 +68,6 @@ export function monterOutils() {
   $('outil').addEventListener('input', calculer);
   $('reperes').innerHTML = `<table class="stack"><thead><tr><th>Tissu</th><th>Aiguille</th><th>Point</th><th>À savoir</th></tr></thead><tbody>${[...Object.values(MATIERES), ...AUTRES_MATIERES].map((m) => `<tr><td>${esc(m.nom)}</td><td data-l="Aiguille">${esc(m.aiguille)}</td><td data-l="Point">${esc(m.point)}</td><td>${esc(m.conseil)}</td></tr>`).join('')}</tbody></table>`;
   $('equivalences').innerHTML = `<table><thead><tr><th>France</th><th>Allemagne</th><th>Italie</th><th>Royaume-Uni</th><th>États-Unis</th></tr></thead><tbody>${EQUIVALENCES.map((q) => `<tr><td>${q.fr}</td><td>${q.de}</td><td>${q.it}</td><td>${q.uk}</td><td>${q.us}</td></tr>`).join('')}</tbody></table>`;
+  $('equivalences-homme').innerHTML = `<table><thead><tr><th>France, veste</th><th>Royaume-Uni, États-Unis</th><th>Col de chemise</th><th>Lettre</th></tr></thead><tbody>${EQUIVALENCES_HOMME.map((q) => `<tr><td>${q.fr}</td><td>${q.uk}</td><td>${q.col}</td><td>${q.lettre}</td></tr>`).join('')}</tbody></table>`;
   ouvrir(actif);
 }

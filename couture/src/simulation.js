@@ -1,12 +1,6 @@
 // Tombé du tissu : dynamique par contraintes de position (petits pas de temps).
 
-export const TISSUS = {
-  popeline: { nom: 'Popeline de coton', pli: 0.035, biais: 0.55, etire: 0, frein: 0.9985, brillant: 0.05, rugueux: 0.85 },
-  viscose: { nom: 'Viscose fluide', pli: 0.012, biais: 0.3, etire: 0, frein: 0.998, brillant: 0.25, rugueux: 0.6 },
-  lainage: { nom: 'Lainage', pli: 0.09, biais: 0.5, etire: 0, frein: 0.997, brillant: 0.5, rugueux: 1 },
-  denim: { nom: 'Denim', pli: 0.2, biais: 0.8, etire: 0, frein: 0.9975, brillant: 0, rugueux: 0.95 },
-  jersey: { nom: 'Jersey', pli: 0.012, biais: 0.4, etire: 0.45, frein: 0.997, brillant: 0.1, rugueux: 0.8 },
-};
+export { TISSUS } from './tissus.js';
 
 const GRAVITE = -981, SOUS_PAS = 18, ITERATIONS = 3, DT = 1 / 60, EPAISSEUR = 0.12, FROTTEMENT = 0.35;
 
@@ -21,7 +15,7 @@ export function creerSimulation(m, corps, tissu) {
   const melanger = (t) => { const o = [...t]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(hasard() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; };
   melanger(m.liens).forEach((o, k) => { li[k] = 3 * o.i; lj[k] = 3 * o.j; ll[k] = o.l; lk[k] = o.ceinture ? 1 : (1 - o.biais * (1 - tissu.biais)) * (1 - tissu.etire); });
   const pi = new Int32Array(np), pj = new Int32Array(np), pl = new Float64Array(np), pk = new Float64Array(np);
-  melanger(m.plis).forEach((o, k) => { pi[k] = 3 * o.i; pj[k] = 3 * o.j; pl[k] = o.l; pk[k] = o.ceinture ? 0.3 : tissu.pli; });
+  melanger(m.plis).forEach((o, k) => { pi[k] = 3 * o.i; pj[k] = 3 * o.j; pl[k] = o.l; pk[k] = o.ceinture ? 0.3 : o.couture ? 0.3 : tissu.pli; });
   const nor = [0, 0, 0], h = DT / SOUS_PAS;
 
   function resoudre(ia, ib, long, raideur, nb) {
@@ -36,6 +30,7 @@ export function creerSimulation(m, corps, tissu) {
     }
   }
 
+  const appuis = corps.appuis;
   const sim = {
     x, n, vitesse: Infinity, images: 0,
     avancer() {
@@ -50,8 +45,8 @@ export function creerSimulation(m, corps, tissu) {
         resoudre(pi, pj, pl, pk, np);
         for (const i of m.taille) if (x[i + 1] < corps.retenue) x[i + 1] = corps.retenue;
         for (let i = 0; i < 3 * n; i += 3) {
-          for (let q = 0; q < (corps.bras ? 2 : 1); q++) {
-            const d = q ? corps.repousserBras(x, i, EPAISSEUR, nor) : corps.repousser(x, i, EPAISSEUR, nor);
+          for (let q = 0; q < appuis.length; q++) {
+            const d = appuis[q](x, i, EPAISSEUR, nor);
             if (d <= 0) continue;
             // Frottement : le glissement est freiné en proportion de l'appui.
             const dx = x[i] - av[i], dy = x[i + 1] - av[i + 1], dz = x[i + 2] - av[i + 2];

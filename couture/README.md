@@ -2,7 +2,7 @@
 
 Un atelier numérique en trois parties :
 
-- **Modèle** : jupe, robe, robe trapèze, haut à basque ou top droit sur mesure. Au choix : manches droites, cloche ou ballon, cinq encolures, col claudine, bas froncé, volant, devant boutonné, poches, doublure. Avec essayage 3D, patron PDF à l'échelle 1, plan de coupe, fournitures et étapes de montage.
+- **Modèle** : pour femme et pour homme, sur mesure : jupe, robe, robe trapèze, haut à basque, top droit, chemise, t-shirt, gilet, pantalon, short. Au choix : cinq sortes de manches, cinq encolures, cols claudine, chemise ou officier, bas froncé, volant, devant boutonné, poches, doublure. Seize matières, une palette de couleurs, neuf imprimés à trois échelles, et des parties contrastées (col, poignets, poches, ceinture…) avec leur propre plan de coupe. Avec essayage 3D, patron PDF à l'échelle 1, plan de coupe, fournitures et étapes de montage.
 - **Outils** : jupe cercle, plis, fronces, boutonnières, biais, retrait, conversions, aiguilles et points, équivalences de tailles.
 - **Carnet** : projets, mesures par personne, stock de tissus, courses, avec export et import.
 
@@ -25,13 +25,15 @@ Tests (Node 22 ou plus) : `npm test`
 | Fichier | Rôle |
 |---|---|
 | `src/jupe.js`, `src/corsage.js` | Tracés : pinces, évasement, encolures, marges, crans |
-| `src/details.js` | Manches, col, patte de boutonnage, poches, volant |
+| `src/pantalon.js` | Pantalon et short |
+| `src/details.js` | Manches, cols, poignets, patte de boutonnage, poches, volant |
 | `src/modele.js` | Assemble les tracés et les détails en un vêtement |
 | `src/geom.js` | Géométrie 2D |
 | `src/corps.js` | Buste aux mesures |
 | `src/maillage.js` | Triangulation des pièces et coutures virtuelles |
-| `src/simulation.js` | Tombé du tissu, matières |
-| `src/vue3d.js` | Affichage 3D et imprimés |
+| `src/simulation.js` | Tombé du tissu |
+| `src/tissus.js` | Matières, imprimés, couleurs |
+| `src/vue3d.js` | Affichage 3D |
 | `src/impression.js`, `src/pdf.js` | Planches A4, A0, projecteur |
 | `src/coupe.js` | Plan de coupe et métrage |
 | `src/gamme.js` | Fournitures et ordre de montage |
@@ -46,9 +48,10 @@ Tests (Node 22 ou plus) : `npm test`
 - La 3D montre longueur, volume et aisance ; elle ne garantit pas le bien-aller.
 - Le tissu ne se heurte pas à lui-même : des plis très serrés peuvent se traverser.
 - Les matières sont réglées à l'œil, pas mesurées sur de vrais tissus.
-- Le buste n'a ni jambes ni ventre réglable. Ses bras n'apparaissent qu'avec des manches et ne se plient pas.
-- Pas encore de pantalon, de col chemise ni de capuche. Fente simple, sans rabat croisé.
-- Les poches dans la couture et la doublure sont dans le patron et le montage, mais pas dans la 3D. Le col et les poches plaquées y sont posés sur le tissu, sans épaisseur propre.
+- Le buste n'a pas de ventre réglable. Ses bras n'apparaissent qu'avec des manches, ses jambes qu'avec un pantalon ou un short, et ils ne se plient pas.
+- Les tailles homme standard sont des repères courants, pas un barème officiel.
+- Pas encore de veste, de manteau ni de capuche. La chemise n'a pas d'empiècement d'épaules et le gilet n'a pas de pointes. La fente de poignet et la braguette sont dans le montage, pas dans la 3D. Fente simple, sans rabat croisé.
+- Les poches dans la couture et la doublure sont dans le patron et le montage, mais pas dans la 3D. Le col claudine et les poches plaquées y sont posés sur le tissu, sans épaisseur propre.
 - Le carnet n'accepte pas encore de photos.
 
 Le carnet et les réglages restent dans le navigateur (`localStorage`). Sur claude.ai, le carnet est aussi enregistré dans l'espace privé du visiteur.

@@ -42,67 +42,106 @@
   </section>
   <form id="reglages">
     <dl id="chiffres">
-      <div><dt>Tour du bas</dt><dd id="c-bas"></dd></div>
+      <div><dt id="t-bas">Tour du bas</dt><dd id="c-bas"></dd></div>
       <div><dt>Tissu à prévoir</dt><dd id="c-metrage"></dd></div>
       <div><dt id="t-taille">Taille cousue</dt><dd id="c-taille"></dd></div>
     </dl>
-    <fieldset>
-      <legend>Vêtement</legend>
-      <div class="choix" id="vetements"></div>
-      <h3>Forme du bas</h3>
-      <div class="choix" id="formes"></div>
-      <div id="g-forme"></div>
-    </fieldset>
-    <fieldset data-si="haut">
-      <legend>Haut</legend>
-      <h3>Manches</h3>
-      <div class="choix quatre" data-choix="manche"></div>
-      <div id="g-manche"></div>
-      <h3>Encolure devant</h3>
-      <div class="choix" data-choix="formeEncolure"></div>
-      <div id="g-encolure"></div>
-      <div data-si="col"><h3>Col</h3><div class="choix deux-choix" data-choix="col"></div></div>
-    </fieldset>
-    <fieldset>
-      <legend>Détails</legend>
-      <h3>Ouverture</h3>
-      <div class="choix deux-choix" data-choix="ouverture"></div>
-      <p class="aide" data-si="longDevant">Un devant boutonné se fait sans volant ni fente au dos.</p>
-      <div data-si="poches"><h3>Poches</h3><div class="choix" data-choix="poches"></div></div>
-      <label class="coche" for="doublure" data-si="doublure"><input type="checkbox" id="doublure">Doubler le vêtement</label>
-    </fieldset>
-    <fieldset>
-      <legend>Mesures</legend>
-      <label class="ligne" for="standard">Partir d'une taille<select id="standard"></select></label>
-      <label class="ligne" for="personne" id="l-personne" hidden>Ou d'une personne<select id="personne"></select></label>
-      <div class="grille" id="g-mesures"></div>
-      <details data-si="haut"><summary>Mesures détaillées du buste et des bras</summary><div class="grille" id="g-buste"></div></details>
-      <p class="aide">Mesures en cm, prises au plus près sans serrer. La longueur va de la taille à l'ourlet.</p>
-    </fieldset>
-    <fieldset>
-      <legend>Tissu</legend>
-      <label class="ligne" for="tissu">Matière<select id="tissu"></select></label>
-      <label class="ligne" for="motif">Imprimé<select id="motif"></select></label>
-      <label class="ligne" for="couleur">Couleur<input type="color" id="couleur"></label>
-      <label class="ligne" for="laize">Largeur du tissu<select id="laize"><option value="110">110 cm</option><option value="140">140 cm</option><option value="150">150 cm</option></select></label>
-      <label class="coche" for="sens"><input type="checkbox" id="sens">Imprimé ou velours à couper dans un seul sens</label>
-    </fieldset>
-    <fieldset>
-      <legend>Marges de couture</legend>
-      <div class="grille" id="g-marges"></div>
-    </fieldset>
-    <fieldset>
-      <legend>Imprimer le patron</legend>
-      <div class="pdf" id="pdf"></div>
-      <p class="aide" id="msg-pdf" role="status">À l'échelle 1, marges comprises. Imprimer à 100 % et vérifier le carré témoin.</p>
-      <p class="aide">Ces tracés n'ont encore jamais été cousus : faites une toile d'essai avant de couper le vrai tissu.</p>
-    </fieldset>
-    <fieldset>
-      <legend>Garder dans le carnet</legend>
-      <label for="nom-projet" class="champ">Nom du projet<input type="text" id="nom-projet" maxlength="80" placeholder="Robe d'été bleue" autocomplete="off"></label>
-      <button type="button" id="garder" class="plein">Enregistrer le projet</button>
-      <p class="aide" id="msg-projet" role="status"></p>
-    </fieldset>
+    <div class="volets" role="tablist" aria-label="Réglages">
+      <button type="button" role="tab" id="volet-modele" data-volet="modele" aria-controls="r-modele" aria-selected="true">Modèle</button>
+      <button type="button" role="tab" id="volet-tissu" data-volet="tissu" aria-controls="r-tissu" aria-selected="false" tabindex="-1"><i id="pastille"></i>Tissu</button>
+      <button type="button" role="tab" id="volet-mesures" data-volet="mesures" aria-controls="r-mesures" aria-selected="false" tabindex="-1">Mesures</button>
+      <button type="button" role="tab" id="volet-imprimer" data-volet="imprimer" aria-controls="r-imprimer" aria-selected="false" tabindex="-1">Imprimer</button>
+    </div>
+
+    <div id="r-modele" role="tabpanel" aria-labelledby="volet-modele">
+      <fieldset>
+        <legend>Vêtement</legend>
+        <div class="choix deux-choix" id="genres"></div>
+        <div class="choix" id="vetements"></div>
+        <div data-si="jupes"><h3>Forme du bas</h3><div class="choix" id="formes"></div></div>
+        <div data-si="jambes"><h3>Largeur des jambes</h3><div class="choix" id="jambes"></div></div>
+        <div id="g-forme"></div>
+      </fieldset>
+      <fieldset data-si="haut">
+        <legend>Haut</legend>
+        <div data-si="manche"><h3>Manches</h3>
+          <div class="choix" data-choix="manche"></div>
+          <div id="g-manche"></div></div>
+        <h3>Encolure devant</h3>
+        <div class="choix" data-choix="formeEncolure"></div>
+        <div data-si="col"><h3>Col</h3><div class="choix deux-choix" data-choix="col"></div>
+          <p class="aide" data-si="colFerme">Les cols chemise et officier demandent un devant boutonné.</p></div>
+        <div id="g-encolure"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Détails</legend>
+        <div data-si="ouverture"><h3>Ouverture</h3>
+          <div class="choix deux-choix" data-choix="ouverture"></div>
+          <p class="aide" data-si="longDevant">Un devant boutonné se fait sans volant ni fente au dos.</p></div>
+        <div data-si="poches"><h3>Poches</h3><div class="choix" data-choix="poches"></div></div>
+        <label class="coche" for="doublure" data-si="doublure"><input type="checkbox" id="doublure">Doubler le vêtement</label>
+      </fieldset>
+    </div>
+
+    <div id="r-tissu" role="tabpanel" aria-labelledby="volet-tissu" hidden>
+      <fieldset>
+        <legend>Matière</legend>
+        <div class="etoffes" id="matieres"></div>
+        <p class="aide" id="a-maille" hidden>Ce t-shirt n'a pas d'ouverture : il lui faut un tissu extensible, jersey ou molleton.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Couleurs</legend>
+        <div class="choix" id="cibles"></div>
+        <div class="palette" id="palette"></div>
+        <label class="ligne" for="libre"><span>Autre couleur <span id="n-couleur"></span></span><input type="color" id="libre"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Imprimé</legend>
+        <div class="etoffes" id="motifs"></div>
+        <div data-si="imprime"><h3>Taille du motif</h3><div class="choix" id="echelles"></div></div>
+      </fieldset>
+      <fieldset data-si="parties">
+        <legend>Parties d'une autre couleur</legend>
+        <div class="choix" id="parties"></div>
+        <p class="aide">Coupées dans un second tissu uni de la même matière, avec son propre plan de coupe.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Coupe du tissu</legend>
+        <label class="ligne" for="laize">Largeur du tissu<select id="laize"><option value="110">110 cm</option><option value="140">140 cm</option><option value="150">150 cm</option></select></label>
+        <label class="coche" for="sens"><input type="checkbox" id="sens">Imprimé ou velours à couper dans un seul sens</label>
+      </fieldset>
+    </div>
+
+    <div id="r-mesures" role="tabpanel" aria-labelledby="volet-mesures" hidden>
+      <fieldset>
+        <legend>Mesures</legend>
+        <label class="ligne" for="standard">Partir d'une taille<select id="standard"></select></label>
+        <label class="ligne" for="personne" id="l-personne" hidden>Ou d'une personne<select id="personne"></select></label>
+        <div class="grille" id="g-mesures"></div>
+        <div data-si="haut"><h3>Buste et bras</h3><div class="grille" id="g-buste"></div></div>
+        <p class="aide" data-si="jambes">Hauteur de montant : assis sur une chaise dure, de la taille à l'assise, le long du côté.</p>
+        <p class="aide">Mesures en cm, prises au plus près sans serrer. La longueur va de la taille à l'ourlet.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Marges de couture</legend>
+        <div class="grille" id="g-marges"></div>
+      </fieldset>
+    </div>
+
+    <div id="r-imprimer" role="tabpanel" aria-labelledby="volet-imprimer" hidden>
+      <fieldset>
+        <legend>Imprimer le patron</legend>
+        <div class="pdf" id="pdf"></div>
+        <p class="aide" id="msg-pdf" role="status">À l'échelle 1, marges comprises. Imprimer à 100 % et vérifier le carré témoin.</p>
+        <p class="aide">Ces tracés n'ont encore jamais été cousus : faites une toile d'essai avant de couper le vrai tissu.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Garder dans le carnet</legend>
+        <label for="nom-projet" class="champ">Nom du projet<input type="text" id="nom-projet" maxlength="80" placeholder="Robe d'été bleue" autocomplete="off"></label>
+        <button type="button" id="garder" class="plein">Enregistrer le projet</button>
+        <p class="aide" id="msg-projet" role="status"></p>
+      </fieldset>
+    </div>
     <button type="button" id="reinit" class="discret">Remettre les réglages de départ</button>
   </form>
 </main>
@@ -118,6 +157,8 @@
     <div id="reperes"></div>
     <h2>Équivalences de tailles femme</h2>
     <div id="equivalences"></div>
+    <h2>Équivalences de tailles homme</h2>
+    <div id="equivalences-homme"></div>
     <p class="aide">Repères courants : chaque marque a son barème. Pour coudre, fiez-vous aux mesures plutôt qu'à la taille.</p>
   </div>
 </main>

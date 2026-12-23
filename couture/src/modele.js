@@ -1,10 +1,27 @@
 // Un vêtement complet : on trace le haut et le bas, puis on ajoute les détails choisis.
 import { longueur } from './geom.js';
-import { PATTE, nettoyer, sansTaille, tracerBas } from './jupe.js';
+import { PATTE, colDebout, jambes, nettoyer, sansTaille, tracerBas } from './jupe.js';
+import { tracerPantalon } from './pantalon.js';
 import { tracerCorsage, tracerLong } from './corsage.js';
-import { placerBoutons, quartVolant, tracerCol, tracerManche, tracerPatte, tracerPoches, tracerVolant } from './details.js';
+import { placerBoutons, quartVolant, tracerBande, tracerCol, tracerColDebout, tracerManche, tracerPatte, tracerPoches, tracerVolant } from './details.js';
+
+/** Parties qu'on peut couper dans une autre couleur, et les pièces qu'elles regroupent. */
+export const PARTIES = {
+  col: ['Col', 'col', 'pied', 'bande'], manche: ['Manches', 'manche'], poignet: ['Poignets', 'poignet', 'bracelet'], patte: ['Patte de boutonnage', 'patte'],
+  poche: ['Poches', 'poche'], ceinture: ['Ceinture', 'ceinture'], volant: ['Volant', 'volant'], bas: ['Bas', 'devant', 'dos'],
+};
+/** Partie d'une pièce ; le bas ne se détache que s'il est coupé séparément du haut. */
+export function partieDe(patron, id) {
+  const k = Object.keys(PARTIES).find((q) => PARTIES[q].includes(id, 1));
+  return k && (k !== 'bas' || patron.pieces.some((q) => q.id === 'corsage-devant')) && !(k === 'bas' && patron.demis.some((q) => q.zone === 'long')) ? k : null;
+}
+export const partiesPossibles = (patron) => [...new Set(patron.pieces.map((q) => partieDe(patron, q.id)).filter(Boolean))];
 
 function base(p) {
+  if (jambes(p.vetement)) {
+    const c = tracerPantalon(p);
+    return { bas: c, demis: [c.devant, c.dos], pieces: c.pieces, details: c.details, biais: 0, chiffres: { tourBas: c.tourBas, tourTaille: c.tourTaille, ceinture: c.pieces[2].l } };
+  }
   if (sansTaille(p.vetement)) {
     const c = tracerLong(p);
     return { haut: c, bas: c, demis: [c.devant, c.dos], pieces: c.pieces, biais: c.biais, chiffres: { tourBas: c.tourBas, tourPoitrine: c.tourPoitrine } };
@@ -24,26 +41,33 @@ export function tracer(reglages) {
   const p = nettoyer(reglages), laize = Number(reglages?.laize) || 140;
   // Le volant fait partie de la longueur demandée.
   const b = base({ ...p, longueur: p.longueur - p.volant }), { haut, bas } = b;
-  const ajouts = [], boutons = [], traits = [], pieces = [...b.pieces], zone = bas.devant.zone;
-  const r = { params: p, lBas: p.longueur - p.volant, demis: b.demis, pieces, ceinture: p.vetement === 'jupe', biais: b.biais, chiffres: b.chiffres, ajouts, boutons, traits, principales: b.pieces.filter((q) => q.id !== 'ceinture') };
+  const ajouts = [], boutons = [], traits = [], pieces = [...b.pieces, ...(b.details ?? [])], zone = bas.devant.zone;
+  const r = { params: p, lBas: p.longueur - p.volant, demis: b.demis, pieces, ceinture: !haut, biais: b.biais, chiffres: b.chiffres, ajouts, boutons, traits, principales: b.pieces.filter((q) => q.id !== 'ceinture') };
 
   if (haut && p.manche !== 'sans') { r.manche = tracerManche(p, haut.devant, haut.dos); pieces.push(...r.manche.pieces); }
-  if (haut && p.col !== 'sans') {
-    const c = tracerCol(p, haut.devant, haut.dos);
+  if (haut && colDebout(p)) { r.col = tracerColDebout(p, haut.devant, haut.dos); pieces.push(...r.col.pieces); }
+  else if (haut && (p.col !== 'sans' || p.vetement === 'tshirt')) {
+    const c = p.vetement === 'tshirt' ? tracerBande(p, haut.devant, haut.dos) : tracerCol(p, haut.devant, haut.dos);
     pieces.push(c.piece);
-    for (const a of c.ajouts) ajouts.push({ zone: haut.devant.zone, ...a });
+    for (const a of c.ajouts) ajouts.push({ zone: haut.devant.zone, id: 'col', ...a });
   }
   if (p.poches !== 'sans') {
-    const c = tracerPoches(p);
+    const c = tracerPoches(p, haut?.devant);
     pieces.push(c.piece);
-    if (c.ajout) ajouts.push({ zone, dos: false, contour: c.ajout });
+    if (c.ajout) ajouts.push({ zone, ...c.ajout });
   }
   if (p.ouverture === 'devant') {
     const devants = b.demis.filter((q) => !q.dos), h = b.pieces.flatMap((q) => q.bords).filter((o) => o.nom === 'milieu' && o.pts[0][0] === PATTE && o.pts[1][0] === PATTE).reduce((s, o) => s + longueur(o.pts), 0);
     pieces.push(tracerPatte(p, h));
     const yHaut = haut ? haut.devant.yMilieu : 0;
     for (const y of placerBoutons(yHaut, r.lBas)) boutons.push({ zone: haut && y <= 0 && haut.devant.zone === 'corsage' ? 'corsage' : zone, p: [0, y] });
-    for (const q of devants) { const m = q.bords.find((o) => o.nom === 'milieu').segs[0]; traits.push({ zone: q.zone, pts: [[PATTE, m[0][1]], [PATTE, m[1][1]]] }); }
+    for (const q of devants) { const m = q.bords.find((o) => o.nom === 'milieu').segs[0]; traits.push({ zone: q.zone, pts: [[PATTE, m[0][1]], [PATTE, m[1][1]]] }); ajouts.push({ zone: q.zone, id: 'patte', dos: false, plat: true, contour: [[0, m[1][1]], [PATTE, m[1][1]], [PATTE, m[0][1]], [0, m[0][1]]] }); }
+  }
+  // Un pantalon se ferme par une braguette et un bouton de ceinture.
+  if (jambes(p.vetement)) {
+    const h = Math.min(18, p.montant - 7);
+    traits.push({ zone, seul: true, pts: [[bas.devant.milieu[0] + 3.6, 0.2], [3.6, h * 0.6], [2.8, h * 0.85], [0.2, h]] });
+    boutons.push({ zone: 'ceinture', p: [0, -p.ceinture / 2] });
   }
   if (p.volant) {
     r.volant = tracerVolant(p, b.chiffres.tourBas, laize);

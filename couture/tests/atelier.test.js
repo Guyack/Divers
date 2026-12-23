@@ -5,6 +5,7 @@ import { TISSUS } from '../src/simulation.js';
 import { tracer } from '../src/modele.js';
 import { planDeCoupe } from '../src/coupe.js';
 import { etapes, fournitures } from '../src/gamme.js';
+import { TISSU_CONSEILLE, depart, mesuresStandard } from '../src/jupe.js';
 import { creerDepot } from '../src/depot.js';
 
 const calcul = (id, v) => OUTILS.find((o) => o.id === id).calcul(v);
@@ -24,6 +25,8 @@ test('calculateurs : résultats vérifiés à la main', () => {
 
 test('chaque matière de la 3D a ses repères de couture', () => assert.deepEqual(Object.keys(TISSUS), Object.keys(MATIERES)));
 
+test('un conseil de matière pour chaque vêtement, avec une matière qui existe', () => { for (const t of Object.values(TISSU_CONSEILLE)) assert.ok(TISSUS[t]); });
+
 test('le montage suit le modèle', () => {
   const titres = (o) => etapes(tracer(o), 'popeline').map((e) => e[0]).join(' | ');
   assert.match(titres({ vetement: 'jupe', evasement: 0, fente: 20 }), /ceinture.*fente/);
@@ -32,6 +35,16 @@ test('le montage suit le modèle', () => {
   assert.match(titres({ vetement: 'robe', manche: 'ballon', col: 'claudine', bas: 'fronce', volant: 15, poches: 'plaquees', doublure: true }), /Monter le col.*Monter les manches.*bracelets.*poches.*Froncer la jupe.*volant.*doublure.*fermeture/);
   assert.match(titres({ vetement: 'top', ouverture: 'devant' }), /pattes de boutonnage.*Boutonnières/);
   assert.doesNotMatch(titres({ vetement: 'top' }), /fermeture|ceinture|taille/);
+  const homme = (v, o) => ({ genre: 'homme', ...mesuresStandard(50, 'homme'), ...depart(v, 'homme'), ...o });
+  assert.match(titres(homme('pantalon')), /pinces.*braguette.*côtés.*entrejambe.*fourche.*ceinture.*ourlets/);
+  assert.match(titres(homme('chemise')), /poche de poitrine.*manches.*poignets.*pattes.*col chemise.*Boutonnières/);
+  assert.doesNotMatch(titres(homme('chemise')), /pinces|Finir l’encolure/);
+  assert.match(titres(homme('tshirt')), /bande d’encolure.*ourlets/);
+  assert.doesNotMatch(titres(homme('gilet')), /anches/);
+  assert.match(etapes(tracer(homme('tshirt')), 'popeline')[0][1], /extensible/);
+  assert.doesNotMatch(etapes(tracer(homme('tshirt')), 'jersey')[0][1], /extensible/);
+  const p = tracer(homme('pantalon'));
+  assert.match(fournitures(p, planDeCoupe(p, 140), 'denim').join(), /Fermeture à glissière de pantalon de 18 cm/);
   const j = tracer({ vetement: 'robe' });
   assert.match(fournitures(j, planDeCoupe(j, 140), 'viscose').join(), /Biais/);
 });

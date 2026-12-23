@@ -1,6 +1,8 @@
 // Buste de couture aux mesures. y = 0 à la taille, y vers le haut, z vers l'avant (cm).
 // Chaque hauteur est une section ovale dont le périmètre suit les mesures.
 
+import { jambes } from './jupe.js';
+
 const N = 2.25; // exposant de l'ovale : 2 = ellipse, plus grand = plus carré
 const PAS = 0.5;
 
@@ -31,25 +33,23 @@ function monotone(xs, ys) {
   };
 }
 
-export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: Bu, longueurDos, epaule, carrure, hauteurPoitrine, encolure, bras: tb, poignet: tp, manche }) {
-  const forte = Math.max(W, H);
+export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: Bu, longueurDos, epaule, carrure, hauteurPoitrine, encolure, bras: tb, poignet: tp, manche, genre, vetement, montant: M, cuisse }) {
+  const forte = Math.max(W, H), homme = genre === 'homme', assis = jambes(vetement), rc = cuisse / 2 / Math.PI;
   const yE = longueurDos + 1;                                   // pointe d'épaule côté cou
   const cou = encolure / 6 + 0.3, bout = cou + (epaule - 0.3) * 0.95, k = Bu / 92;
   const yP = Math.min(yE - 21, Math.max(12, yE - hauteurPoitrine * 0.93)), r = encolure / 2 / Math.PI;
   // [hauteur, périmètre, profondeur avant / largeur, profondeur arrière / largeur]
   const tours = [
-    [-hh - 15, forte * 0.86, 0.6, 0.72],
-    [-hh - 9, forte * 0.965, 0.6, 0.76],
-    [-hh, H, 0.62, 0.8],
-    [-hh * 0.5, W + (H - W) * 0.66, 0.68, 0.72],
+    ...(assis ? [] : [[-hh - 15, forte * 0.86, 0.6, 0.72], [-hh - 9, forte * 0.965, 0.6, 0.76]]),
+    [-hh, H, 0.62, homme ? 0.74 : 0.8],
+    [-hh * 0.5, W + (H - W) * (homme ? 0.55 : 0.66), 0.68, 0.72],
     [-3, W + (H - W) * 0.07, 0.72, 0.68],
     [0, W, 0.72, 0.66],
     [3, W + (Bu - W) * 0.08, 0.72, 0.66],
-    [yP, Bu, 0.8, 0.64],
-    [yE - 19.5, Bu * 0.965, 0.7, 0.64],
+    ...(homme ? [[yP, Bu, 0.62, 0.66], [yE - 19.5, Bu * 0.985, 0.6, 0.66]] : [[yP, Bu, 0.8, 0.64], [yE - 19.5, Bu * 0.965, 0.7, 0.64]]),
   ].map(([y, P, f, b]) => { const a = P / perimetre(1, f, b); return [y, a, a * f, a * b]; });
   // Au-dessus des bras : largeur, profondeur devant et derrière données directement.
-  const cles = [...tours,
+  const cles = [...(assis ? [[-M, 2 * rc + 0.2, rc * 0.95, rc * 1.02]] : []), ...tours,
     [yE - 11, carrure / 2 + 0.2, 8.6 * k, 9.2 * k],
     [yE - 4.4, bout, 6.2 * k ** 0.5, 7.6 * k ** 0.5],
     [yE - 2.2, (bout + cou) / 2, 5.6 * k ** 0.5, 7 * k ** 0.5],
@@ -77,8 +77,27 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
       rayon: (s) => r0 + (r1 - r0) * Math.min(1, Math.max(0, (s - 10) / (long - 10))) };
   }
 
+  // Jambes de toile pour le pantalon : cuisse, genou, mollet, cheville.
+  let jambe = null;
+  if (assis) {
+    const ys = [-M - 74, -M - 64, -M - 42, -M - 31, -M - 14, -M], fr = monotone(ys, [0.41, 0.44, 0.63, 0.65, 0.84, 1].map((k) => k * rc));
+    const bas = ys[0], rayon = (y) => fr(Math.max(bas, Math.min(-M, y)));
+    jambe = { bas, haut: -M, rayon, cx: (y) => rc + 0.2 - (1 - Math.min(1, Math.max(0, (y - bas) / 74))) * (rc * 0.12) };
+  }
+  const mainJambe = (pos, i, epaisseur, sortie) => {
+    const y = pos[i + 1];
+    if (y > -M || y < jambe.bas) return 0;
+    const g = pos[i] < 0 ? -1 : 1, x = pos[i] - g * jambe.cx(y), z = pos[i + 2], l = Math.sqrt(x * x + z * z), manque = jambe.rayon(y) + epaisseur - l;
+    if (manque <= 0 || l < 1e-6) return 0;
+    sortie[0] = x / l; sortie[1] = 0; sortie[2] = z / l;
+    pos[i] += sortie[0] * manque; pos[i + 2] += sortie[2] * manque;
+    return manque;
+  };
+
   return {
-    bras, bas, haut, section, yEpaule: yE, yPoitrine: yP,
+    /** Tous les appuis du tissu, à appliquer l'un après l'autre. */
+    get appuis() { return [this.repousser, ...(bras ? [this.repousserBras] : []), ...(jambe ? [mainJambe] : [])]; },
+    jambe, repousserJambes: mainJambe, bras, bas, haut, section, yEpaule: yE, yPoitrine: yP,
     // Une ceinture un peu large descend vers les hanches ; sans creux de taille, on la tient en place.
     retenue: H - W > 8 ? -hh * 0.6 : -1.5,
     tour: (y) => perimetre(...section(y)),

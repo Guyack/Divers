@@ -1,12 +1,12 @@
 // Corsage : devant au pli avec pince de poitrine et pince de taille,
 // dos en deux morceaux avec pince de taille. La taille est à y = 0, le haut vers les y négatifs.
 import { appliquer, bezier, couper, courbeTangente, croiser, dist, lerp, longueur, pivot, tourner, unitaire } from './geom.js';
-import { auPli, chapeau, consigneMilieu, contourCoupe, court, fmt, margeMilieu, rogner } from './jupe.js';
+import { auPli, chapeau, colDebout, consigneMilieu, contourCoupe, court, fmt, margeMilieu, rogner, sansPince } from './jupe.js';
 
 const rad = (d) => (d * Math.PI) / 180;
 
 /** Bas du corsage : la ligne de taille est lissée pince fermée, puis rouverte. */
-function tailleLisse(xs, ys, T, cible, dirCote) {
+export function tailleLisse(xs, ys, T, cible, dirCote) {
   let d = Math.max(0, xs - cible), courbe, X, sX;
   const L = -T[1];
   for (let tour = 0; tour < 14; tour++) {
@@ -53,7 +53,8 @@ function demi(p, dos, tailleCible, cotes, bas) {
   const B = (p.poitrine + p.aisancePoitrine) / 4, w = p.encolure / 6 + 0.5;
   const base = dos ? p.longueurDos + 2 : p.longueurDevant;       // hauteur du point d'encolure
   const profEmm = 13.6 + p.poitrine / 10;
-  const P = [B + (dos ? -1 : 1), -(base - profEmm)];             // dessous de bras
+  // Dessous de bras ; sans pince de poitrine, devant et dos sont à la même hauteur.
+  const P = [B + (dos ? -1 : 1), sansPince(p) ? profEmm - p.longueurDos - 2 : -(base - profEmm)];
   const pente = rad(dos ? 18 : 20), dE = [Math.cos(pente), Math.sin(pente)];
   const bateau = p.formeEncolure === 'bateau';
   const large = Math.min(p.echancrure + (bateau ? 3.5 : 0), p.epaule - 4.5);
@@ -61,9 +62,9 @@ function demi(p, dos, tailleCible, cotes, bas) {
   const haut = [eg[0] + dE[0] * large, eg[1] + dE[1] * large];
   const xc = Math.min(p.carrure / 2 - (dos ? 0.4 : 1.4), P[0] - 2.5, tip[0] - 0.2);
   const plafond = P[1] + 7; // le décolleté s'arrête avant la pointe des pinces
-  const yMilieu = Math.min(plafond, dos ? -p.longueurDos + p.decolleteDos : bateau ? haut[1] + 2.5 + p.decolleteDevant : -base + p.encolure / 6 + (p.formeEncolure === 'coeur' ? -0.5 : 1.5) + p.decolleteDevant);
+  const yMilieu = Math.min(plafond, dos ? -p.longueurDos + p.decolleteDos : bateau ? haut[1] + 2.5 + p.decolleteDevant : -base + p.encolure / 6 + (p.formeEncolure === 'coeur' ? -0.5 : colDebout(p) ? 0.8 : 1.5) + p.decolleteDevant);
   // Sans couture de taille, le côté se cintre doucement et garde de l'aisance.
-  const xs = bas ? P[0] - Math.max(-6, Math.min(2.8, (B - (p.taille + 6) / 4) * 0.6)) : Math.max(tailleCible, P[0] - (P[0] - tailleCible) * 0.38);
+  const xs = bas ? P[0] - Math.max(-6, Math.min(sansPince(p) && p.vetement !== 'gilet' ? 0.8 : 2.8, (B - (p.taille + 6) / 4) * 0.6)) : Math.max(tailleCible, P[0] - (P[0] - tailleCible) * 0.38);
 
   const bords = [
     { nom: 'encolure', segs: courbeEncolure(p.formeEncolure, [0, yMilieu], haut, dos), pinces: [] },
@@ -71,7 +72,7 @@ function demi(p, dos, tailleCible, cotes, bas) {
     { nom: 'emmanchure', segs: [courbeEmmanchure(tip, dE, xc, P)] },
   ];
   let S, cote, poitrine = null;
-  if (dos) {
+  if (dos || sansPince(p)) {
     S = [xs, -0.3];
     cote = { nom: 'cote', segs: [[P, S]], pinces: [] };
   } else {
@@ -108,7 +109,8 @@ function demi(p, dos, tailleCible, cotes, bas) {
 /** Continue le côté de la taille à l'ourlet ; `total` impose la longueur du côté pour qu'il s'assemble. */
 function prolonger(q, p, total) {
   const { bords, S, P, dos } = q, cote = bords.at(-1), a = rad(p.evasement), L = p.longueur, hh = p.hautHanches;
-  const dir = [Math.sin(a), Math.cos(a)], hanche = [Math.max((p.hanches + p.aisanceHanches) / 4, (p.taille + 6) / 4) + (dos ? -1 : 1), hh];
+  const dir = [Math.sin(a), Math.cos(a)], droit = sansPince(p) && p.vetement !== 'gilet' ? S[0] : 0;
+  const hanche = [Math.max(droit, Math.max((p.hanches + p.aisanceHanches) / 4, (p.taille + 6) / 4) + (dos ? -1 : 1)), hh];
   const der = cote.segs.at(-1), haut = der[0], u = unitaire(haut, S), v = unitaire(S, hanche), m = unitaire([0, 0], [u[0] + v[0], u[1] + v[1]]);
   const courbe = courbeTangente([{ p: haut, t: u }, { p: S, t: m }, { p: hanche, t: dir }], 14);
   const avant = cote.segs.slice(0, -1).reduce((s, t) => s + longueur(t), 0) + longueur(courbe);

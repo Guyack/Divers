@@ -1,5 +1,6 @@
 // Plan de coupe : range les pièces sur le tissu en épousant leur contour, et en déduit le métrage.
 import { boite } from './geom.js';
+import { partieDe } from './modele.js';
 
 const PAS = 0.5, JEU = 0.6;
 
@@ -73,7 +74,7 @@ export function planDeCoupe(patron, laize, sens = false) {
         const n = q.coupe.length, i0 = q.coupe.findIndex(([x], i) => Math.abs(x) < 0.01 && Math.abs(q.coupe[(i + n - 1) % n][0]) < 0.01);
         const demi = [...q.coupe.slice(i0), ...q.coupe.slice(0, i0)];
         formes.push({ titre: q.titre, variantes: variantes([...demi, ...demi.slice().reverse().map(([x, y]) => [-x, y])], false, !sens) });
-      } else for (const s of [1, -1]) formes.push({ titre: q.titre, variantes: variantes(q.coupe.map(([x, y]) => [x * s, y]), false, false).concat(sens ? [] : variantes(q.coupe.map(([x, y]) => [-x * s, -y]), false, false)) });
+      } else for (const s of q.unique ? [1] : [1, -1]) formes.push({ titre: q.titre, variantes: variantes(q.coupe.map(([x, y]) => [x * s, y]), false, false).concat(sens ? [] : variantes(q.coupe.map(([x, y]) => [-x * s, -y]), false, false)) });
     }
     const largeur = plie ? laize / 2 - 1 : laize - 2;
     const aire = (f) => { const b = f.variantes[0].profil.b; return b.l * b.h; };
@@ -86,4 +87,11 @@ export function planDeCoupe(patron, laize, sens = false) {
   const p = court(essais.filter((e) => e.plie)), o = court(essais.filter((e) => !e.plie));
   const plan = p && (!o || p.longueur <= o.longueur + 10) ? p : o;
   return plan && { ...plan, laize, metrage: Math.ceil((plan.longueur * 1.03 + 4) / 10) * 10 };
+}
+
+/** Un plan pour le tissu principal, un autre pour les parties d'une autre couleur (null s'il n'y en a pas). */
+export function plansDeCoupe(patron, laize, sens, contraste = []) {
+  const autre = (q) => contraste.includes(partieDe(patron, q.id)), plan = (pieces) => (pieces.length ? planDeCoupe({ pieces, ceinture: pieces.some((q) => q.id === 'ceinture') }, laize, sens) : null);
+  const choisies = patron.pieces.filter(autre);
+  return { principal: plan(patron.pieces.filter((q) => !autre(q))), contraste: plan(choisies), coupes: choisies.length };
 }

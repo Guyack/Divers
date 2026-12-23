@@ -1,6 +1,6 @@
 // Mise en page du patron à l'échelle 1 : une « planche » en cm, rendue en SVG (écran) ou en PDF.
 import { boite, unitaire } from './geom.js';
-import { VETEMENTS, fmt } from './jupe.js';
+import { GENRES, VETEMENTS, enBas, fmt } from './jupe.js';
 import { creerPdf } from './pdf.js';
 
 export const FORMATS = {
@@ -45,11 +45,11 @@ function dessiner(piece, infos, gros = 1) {
   return { traits, textes, b: boite(piece.coupe) };
 }
 
-const mesures = (p) => `${p.vetement === 'jupe' ? 'Taille' : `Poitrine ${fmt(p.poitrine)} · taille`} ${fmt(p.taille)} · hanches ${fmt(p.hanches)}`;
+const mesures = (p) => `${enBas(p.vetement) ? 'Taille' : `Poitrine ${fmt(p.poitrine)} · taille`} ${fmt(p.taille)} · hanches ${fmt(p.hanches)}`;
 
 function cartouche(patron) {
   const p = patron.params, c = 10;
-  const lignes = [`${VETEMENTS[p.vetement]} sur mesure`, `${mesures(p)} · longueur ${fmt(p.longueur)} cm`,
+  const lignes = [`${VETEMENTS[p.vetement]} ${GENRES[p.genre].nom.toLowerCase()} sur mesure`, `${mesures(p)} · longueur ${fmt(p.longueur)} cm`,
     `Marges comprises : ${fmt(p.marge)} cm, milieu dos ${fmt(p.margeDos)} cm, ourlet ${fmt(p.ourlet)} cm`,
     'Trait plein : couper. Tirets : coudre.', 'Imprimer à 100 %, sans ajuster à la page.', 'Patron non testé : faire une toile avant de couper.'];
   return {

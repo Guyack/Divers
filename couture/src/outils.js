@@ -3,20 +3,31 @@ import { fmt } from './jupe.js';
 
 export const MATIERES = {
   popeline: { nom: 'Popeline de coton', aiguille: 'universelle 80', point: '2,5 mm', conseil: 'Laver avant de couper, repasser au fer chaud.', surfiler: true },
+  oxford: { nom: 'Oxford', aiguille: 'universelle 80', point: '2,5 mm', conseil: 'Laver avant de couper. Se tient bien, facile à piquer.', surfiler: true },
+  lin: { nom: 'Lin', aiguille: 'universelle 80 ou 90', point: '2,5 mm', conseil: 'Laver deux fois, il rétrécit. S’effiloche vite : surfiler tout de suite.', surfiler: true },
   viscose: { nom: 'Viscose fluide', aiguille: 'microtex 70', point: '2 à 2,5 mm', conseil: 'Glisse beaucoup : épingler dans les marges, couper à plat sur une seule épaisseur.', surfiler: true },
-  lainage: { nom: 'Lainage', aiguille: 'universelle 90', point: '3 mm', conseil: 'Décatir à la vapeur, repasser avec une pattemouille.', surfiler: true },
+  crepe: { nom: 'Crêpe', aiguille: 'microtex 70', point: '2,5 mm', conseil: 'Repasser sur l’envers, à la pattemouille, sans appuyer.', surfiler: true },
+  satin: { nom: 'Satin', aiguille: 'microtex 60 ou 70', point: '2 mm', conseil: 'Marque à chaque piqûre : épingler dans les marges, ne pas découdre. Le brillant change avec le sens.', surfiler: true },
+  mousseline: { nom: 'Mousseline', aiguille: 'microtex 60', point: '2 mm', conseil: 'Papier de soie sous la couture, coutures anglaises. Transparente : prévoir un fond.', surfiler: true },
+  gabardine: { nom: 'Gabardine', aiguille: 'universelle 90', point: '3 mm', conseil: 'Repasser à la pattemouille pour éviter de la lustrer.', surfiler: true },
   denim: { nom: 'Denim', aiguille: 'jeans 100', point: '3 mm', conseil: 'Laver deux fois : retrait et couleur. Aplatir les surépaisseurs.', surfiler: true },
+  velours: { nom: 'Velours', aiguille: 'universelle 80 ou 90', point: '3 mm', conseil: 'Tout couper dans le même sens, ne pas écraser au fer.', surfiler: true },
+  simili: { nom: 'Simili cuir', aiguille: 'cuir 90 ou 100', point: '3,5 à 4 mm', conseil: 'Pinces plutôt qu’épingles : les trous restent. Pas de fer direct.', surfiler: false },
+  lainage: { nom: 'Lainage', aiguille: 'universelle 90', point: '3 mm', conseil: 'Décatir à la vapeur, repasser avec une pattemouille.', surfiler: true },
+  flanelle: { nom: 'Flanelle', aiguille: 'universelle 80', point: '2,5 mm', conseil: 'Laver avant de couper, elle rétrécit.', surfiler: true },
+  tweed: { nom: 'Tweed', aiguille: 'universelle 90 ou 100', point: '3 mm', conseil: 'Tissage lâche : surfiler aussitôt coupé, thermocoller les pièces qui portent.', surfiler: true },
   jersey: { nom: 'Jersey', aiguille: 'jersey 80', point: 'zigzag étroit ou point extensible', conseil: 'Ne pas tirer en piquant. Ne s’effiloche pas.', surfiler: false },
+  molleton: { nom: 'Molleton', aiguille: 'jersey 90', point: 'point extensible', conseil: 'Laver avant de couper. Ne pas tirer en piquant.', surfiler: false },
 };
 export const AUTRES_MATIERES = [
-  { nom: 'Soie, mousseline', aiguille: 'microtex 60 ou 70', point: '2 mm', conseil: 'Papier de soie sous la couture, coutures anglaises.' },
-  { nom: 'Lin', aiguille: 'universelle 80 ou 90', point: '2,5 mm', conseil: 'S’effiloche vite : surfiler tout de suite.' },
-  { nom: 'Velours', aiguille: 'universelle 80 ou 90', point: '3 mm', conseil: 'Tout couper dans le même sens, ne pas écraser au fer.' },
-  { nom: 'Cuir, simili', aiguille: 'cuir 90 ou 100', point: '3,5 à 4 mm', conseil: 'Pinces plutôt qu’épingles : les trous restent.' },
+  { nom: 'Soie', aiguille: 'microtex 60 ou 70', point: '2 mm', conseil: 'Papier de soie sous la couture, épingles fines.' },
+  { nom: 'Dentelle', aiguille: 'universelle 70', point: 'zigzag étroit', conseil: 'Suivre les motifs pour cacher les coutures.' },
+  { nom: 'Cuir', aiguille: 'cuir 90 ou 100', point: '3,5 à 4 mm', conseil: 'Pinces plutôt qu’épingles : les trous restent.' },
 ];
 
 /** Équivalences courantes ; elles varient d'une marque à l'autre. */
 export const EQUIVALENCES = [34, 36, 38, 40, 42, 44, 46, 48].map((f) => ({ fr: f, de: f - 2, it: f + 4, uk: f - 28, us: f - 32 }));
+export const EQUIVALENCES_HOMME = [44, 46, 48, 50, 52, 54, 56, 58].map((f, i) => ({ fr: f, uk: f - 10, col: 37 + i, lettre: ['XS', 'S', 'S', 'M', 'L', 'XL', 'XL', 'XXL'][i] }));
 
 const cm = (v, d = 1) => `${fmt(v, d)} cm`;
 const m = (v) => `${fmt(Math.ceil(v / 5) / 20, 2)} m`; // arrondi aux 5 cm supérieurs

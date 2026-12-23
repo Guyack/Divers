@@ -1,4 +1,4 @@
-import { VETEMENTS, fmt } from './jupe.js';
+import { GENRES, VETEMENTS, fmt } from './jupe.js';
 import { MATIERES } from './outils.js';
 import { $, confirmer, enregistrer, esc, options } from './ecran.js';
 
@@ -29,10 +29,10 @@ export function monterCarnet(depot, app) {
   const actions = (id, ...b) => `<div class="actions">${b.map(([a, t]) => `<button type="button" data-action="${a}" data-id="${esc(id)}">${t}</button>`).join('')}</div>`;
 
   const fiches = {
-    projet: (i) => `<h4><i style="background:${coul(i.reglages?.couleur)}"></i>${esc(i.nom)}</h4><p>${esc(VETEMENTS[i.reglages?.vetement] ?? 'Jupe')}, taille ${esc(fmt(+i.reglages?.taille || 0))}, ${esc(MATIERES[i.reglages?.tissu]?.nom.toLowerCase() ?? '')}</p>
+    projet: (i) => `<h4><i style="background:${coul(i.reglages?.couleur)}"></i>${esc(i.nom)}</h4><p>${esc(VETEMENTS[i.reglages?.vetement] ?? 'Jupe')} ${i.reglages?.genre === 'homme' ? 'homme' : 'femme'}, taille ${esc(fmt(+i.reglages?.taille || 0))}, ${esc(MATIERES[i.reglages?.tissu]?.nom.toLowerCase() ?? '')}</p>
       <label for="s-${esc(i.id)}">Avancement<select id="s-${esc(i.id)}" data-champ="statut" data-id="${esc(i.id)}">${options(STATUTS, i.statut)}</select></label>
       <label for="o-${esc(i.id)}">Notes<textarea id="o-${esc(i.id)}" rows="2" maxlength="4000" data-champ="notes" data-id="${esc(i.id)}">${esc(i.notes)}</textarea></label>${actions(i.id, ['ouvrir', 'Ouvrir'], ['retirer', 'Supprimer'])}`,
-    personne: (i) => `<h4>${esc(i.nom)}</h4><p>Poitrine ${esc(fmt(+i.mesures?.poitrine || 0))}, taille ${esc(fmt(+i.mesures?.taille || 0))}, hanches ${esc(fmt(+i.mesures?.hanches || 0))}</p>${actions(i.id, ['mesurer', 'Utiliser'], ['remplacer', 'Mettre à jour'], ['retirer', 'Supprimer'])}`,
+    personne: (i) => `<h4>${esc(i.nom)}</h4><p>${GENRES[i.mesures?.genre === 'homme' ? 'homme' : 'femme'].nom}, poitrine ${esc(fmt(+i.mesures?.poitrine || 0))}, taille ${esc(fmt(+i.mesures?.taille || 0))}, hanches ${esc(fmt(+i.mesures?.hanches || 0))}</p>${actions(i.id, ['mesurer', 'Utiliser'], ['remplacer', 'Mettre à jour'], ['retirer', 'Supprimer'])}`,
     tissu: (i) => {
       const besoin = app.besoin(+i.laize), assez = besoin && besoin <= i.metrage * 100 + 0.5;
       return `<h4><i style="background:${coul(i.couleur)}"></i>${esc(i.nom)}</h4><p>${esc(MATIERES[i.matiere]?.nom ?? '')}, ${esc(fmt(+i.metrage || 0, 2))} m en ${esc(+i.laize || 0)} cm</p>
@@ -81,7 +81,7 @@ export function monterCarnet(depot, app) {
     if (b.id === 'importer') $('fichier').click();
     if (!action || !i) return;
     if (action === 'ouvrir') app.ouvrir(i.reglages, i.nom);
-    if (action === 'mesurer') app.ouvrir(i.mesures);
+    if (action === 'mesurer') app.mesurer(i.mesures);
     if (action === 'remplacer' && confirmer(b)) depot.mettre({ id, mesures: app.mesures() });
     if (action === 'essayer') app.ouvrir({ tissu: i.matiere, couleur: i.couleur, laize: +i.laize });
     if (action === 'utiliser' && confirmer(b)) depot.mettre({ id, metrage: Math.max(0, Math.round(i.metrage * 100 - app.besoin(+i.laize)) / 100) });
