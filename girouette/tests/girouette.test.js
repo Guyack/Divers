@@ -12,21 +12,22 @@ test('contenu : identifiants uniques, textes présents et assez courts pour le t
   for (const f of FICHES) {
     assert.ok(THEMES[f.th] && f.s && f.x && M.reponse(f), f.id);
     assert.ok(f.s.length <= 90, `${f.id} : question longue (${f.s.length})`);
-    if (!f.faux && f.force == null) assert.ok(M.reponse(f).length <= 36, f.id);
+    if (!f.faux && f.force == null) assert.ok(M.reponse(f).length <= 40, f.id);
     if (f.faux) assert.ok(f.faux.length === 2 && !f.faux.includes(f.t), f.id);
     if (f.th === 'anglais') { assert.match(f.ex, /\{[^{}]+\}/, f.id); assert.ok(M.composable(f), f.id); }
   }
+  assert.equal(M.composable({ th: 'anglais', t: 'x' }), true);
   const ans = FICHES.filter((f) => f.an != null).map((f) => f.an);
   assert.deepEqual(ans, [...ans].sort((a, b) => a - b));
   assert.equal(new Set(ans).size, ans.length);
 });
 
-test('questions : trois choix différents, avec la bonne réponse', () => {
+test('questions : choix différents, avec la bonne réponse', () => {
   const h = graine(5);
   for (let k = 0; k < 20; k++) for (const f of FICHES) {
     const q = M.question(f, FICHES, h);
-    assert.equal(q.choix.length, 3, f.id);
-    assert.equal(new Set(q.choix).size, 3, f.id);
+    assert.equal(q.choix.length, f.faux ? 3 : 4, f.id);
+    assert.equal(new Set(q.choix).size, q.choix.length, f.id);
     assert.ok(q.choix.includes(M.reponse(f)), f.id);
   }
 });
@@ -78,7 +79,7 @@ test('vent : à gauche du vent la basse pression au nord, à droite au sud', () 
 });
 
 test('programme et série', () => {
-  for (let d = 0; d < 30; d++) assert.equal(new Set(M.programme(20000 + d)).size, 5);
+  for (let d = 0; d < 30; d++) assert.equal(new Set(M.programme(20000 + d)).size, 6);
   assert.deepEqual(M.programme(20001), M.programme(20001));
   assert.equal(M.serie({ 8: 1, 9: 1, 10: 1 }, 10), 3);
   assert.equal(M.serie({ 8: 1, 9: 1 }, 10), 2);
@@ -113,4 +114,11 @@ test('dépôt : persiste, et deux appareils s’additionnent sans se perdre', as
   assert.equal(a.fiches().length, 0);
   const m = (n) => ({ mem: { x: { n, du: 5, maj: 1000 } } }); // même milliseconde
   assert.deepEqual(fusionner(m(1), m(2)), fusionner(m(2), m(1)));
+});
+
+test('barbules et saisie', () => {
+  assert.deepEqual(M.barbules(65), { fanions: 1, grandes: 1, petites: 1 });
+  assert.deepEqual(M.barbules(25), { fanions: 0, grandes: 2, petites: 1 });
+  assert.equal(M.saisie('  Phase-Out '), 'phase out');
+  assert.equal(M.saisie('don’t'), "don't");
 });

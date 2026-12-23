@@ -7,7 +7,9 @@ export function el(nom, attrs, ...enfants) {
     else if (k in e && typeof v !== 'string') e[k] = v;
     else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v);
   }
-  e.append(...enfants.flat().filter((c) => c != null && c !== false));
+  // Espaces insécables du français, sauf dans les boutons, dont le texte sert à comparer les réponses.
+  const texte = (c) => (typeof c === 'string' && tag !== 'button' ? c.replace(/ ([:;?!»])/g, '\u00a0$1').replace(/« /g, '«\u00a0') : c);
+  e.append(...enfants.flat().filter((c) => c != null && c !== false).map(texte));
   return e;
 }
 export const calme = () => matchMedia('(prefers-reduced-motion:reduce)').matches;

@@ -2,7 +2,6 @@
 
 export const ECARTS = [0, 1, 3, 7, 16, 35]; // jours avant de revoir une fiche, selon son niveau
 export const ACQUIS = 3;
-export const OBJECTIF = 5; // parties par jour, une par bande de la manche à air
 
 /** Numéro du jour local : change à minuit, chez la personne. */
 export const jour = (d = new Date()) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
@@ -28,12 +27,12 @@ export function choisir(fiches, memoire, auj, nombre, hasard = Math.random) {
 }
 
 export function annee(f) {
-  const a = Math.abs(f.an), d = f.an < 0 ? `${a} av. J.-C.` : `${a}`;
+  const a = Math.abs(f.an), d = f.an < 0 ? `${a} av.\u00a0J.-C.` : `${a}`;
   return f.env ? `vers ${d}` : d;
 }
 export const reponse = (f) => f.an != null ? annee(f) : f.t;
 
-/** Question à trois choix, ou null s'il n'y a pas assez de fiches voisines. */
+/** Question à quatre choix (trois si la fiche impose ses erreurs), ou null s'il n'y a pas assez de fiches voisines. */
 export function question(f, toutes, hasard = Math.random) {
   const bonne = reponse(f);
   let faux = f.faux;
@@ -48,10 +47,10 @@ export function question(f, toutes, hasard = Math.random) {
     faux = [];
     for (const g of proches) {
       const r = reponse(g);
-      if (r !== bonne && !faux.includes(r) && (g.force == null || faux.length === 0 || Math.abs(+faux[0].slice(6) - g.force) > 1)) faux.push(r);
-      if (faux.length === (f.an != null ? 6 : 2)) break;
+      if (r !== bonne && !faux.includes(r) && (g.force == null || faux.every((x) => Math.abs(+x.slice(6) - g.force) > 1))) faux.push(r);
+      if (faux.length === (f.an != null ? 6 : 3)) break;
     }
-    if (f.an != null) faux = melanger(faux, hasard).slice(0, 2);
+    if (f.an != null) faux = melanger(faux, hasard).slice(0, 3);
   }
   return faux.length ? { f, enonce: f.s, bonne, choix: melanger([bonne, ...faux], hasard) } : null;
 }
@@ -84,8 +83,10 @@ export function mot(f) {
   const m = f.ex?.match(/^(.*)\{(.+)\}(.*)$/);
   return m ? { avant: m[1], mot: m[2], apres: m[3] } : { avant: '', mot: f.t, apres: '' };
 }
+/** Compare une saisie : casse, accents, apostrophes et espaces ne comptent pas. */
+export const saisie = (t) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[’‘`]/g, "'").replace(/[\s-]+/g, ' ').trim();
 export const estLettre = (c) => /[\p{L}\p{N}]/u.test(c);
-export const composable = (f) => f.th === 'anglais' && f.an == null && [...mot(f).mot].filter(estLettre).length <= 14;
+export const composable = (f) => f.th === 'anglais' && f.an == null;
 
 // --- Carte météo : une dépression et un anticyclone, x vers l'est, y vers le sud (comme l'écran) ---
 
@@ -153,12 +154,16 @@ export function isobare(c, p, n = 56) {
   return seg;
 }
 
-/** Programme du jour : les cinq jeux dans un ordre stable, qui change chaque jour. */
+/** Barbules d'un vent en nœuds (multiple de 5) : fanions de 50, grandes de 10, petite de 5. */
+export const barbules = (v) => ({ fanions: Math.floor(v / 50), grandes: Math.floor((v % 50) / 10), petites: (v % 10) / 5 });
+export const CAPS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
+
+/** Programme du jour : les six jeux dans un ordre stable, qui change chaque jour. */
 export function programme(auj) {
   let g = auj * 7919 + 13;
   const h = () => (g = (g * 16807) % 2147483647) / 2147483647;
   h(); h();
-  return melanger([auj % 2 ? 'souffle' : 'isobares', 'mot', 'frise', 'paires', 'rafale'], h);
+  return melanger(['souffle', 'isobares', 'mot', 'frise', 'paires', 'rafale'], h);
 }
 /** Jours d'affilée avec au moins une partie ; aujourd'hui peut être encore à jouer. */
 export function serie(jours, auj) {
