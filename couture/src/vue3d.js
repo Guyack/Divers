@@ -2,42 +2,57 @@
 import * as T from '../vendor/three.js';
 
 import { clarte, melange, tuile } from './tissus.js';
+import { etoffer, feuilleDetails, reliefFil, studio } from './etoffe.js';
+import { adoucir, affiner, completer, creuser, lisser, normales, porter } from './surface.js';
 
 export function creerVue(conteneur) {
   const rendu = new T.WebGLRenderer({ antialias: true, alpha: true });
   rendu.setPixelRatio(Math.min(devicePixelRatio, 2));
   rendu.shadowMap.enabled = true;
-  rendu.shadowMap.type = T.PCFSoftShadowMap;
-  rendu.toneMapping = T.ACESFilmicToneMapping;
-  rendu.toneMappingExposure = 1.15;
+  rendu.shadowMap.type = T.PCFShadowMap;
+  rendu.toneMapping = T.NeutralToneMapping; // garde les couleurs choisies
+  rendu.toneMappingExposure = 1.05;
   conteneur.append(rendu.domElement);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(28, 1, 10, 2000);
   const orbite = new T.OrbitControls(cam, rendu.domElement);
   orbite.enableDamping = true; orbite.enablePan = false; orbite.minDistance = 90; orbite.maxDistance = 520; orbite.maxPolarAngle = 1.75;
-  scene.add(new T.HemisphereLight('#fff6f0', '#b98a80', 1.5));
-  const soleil = new T.DirectionalLight('#fff4e4', 2.6);
-  soleil.position.set(90, 130, 150); soleil.castShadow = true;
+  scene.environment = studio(); scene.environmentIntensity = 0.42;
+  const soleil = new T.DirectionalLight('#fff4e4', 1.75);
+  soleil.position.set(-135, 125, 95); soleil.castShadow = true;
   soleil.shadow.mapSize.set(2048, 2048);
-  Object.assign(soleil.shadow.camera, { left: -110, right: 110, top: 110, bottom: -140, near: 10, far: 500 });
-  soleil.shadow.bias = -0.0006; soleil.shadow.normalBias = 0.5; soleil.shadow.radius = 5;
+  Object.assign(soleil.shadow.camera, { left: -150, right: 150, top: 130, bottom: -190, near: 10, far: 620 });
+  soleil.shadow.bias = -0.0006; soleil.shadow.normalBias = 1.2; soleil.shadow.radius = 6;
   scene.add(soleil);
-  const contre = new T.DirectionalLight('#ffd9d2', 1); contre.position.set(-120, 60, -110); scene.add(contre);
+  const contre = new T.DirectionalLight('#ffe4da', 0.7); contre.position.set(130, 60, -100); scene.add(contre);
 
   const buste = new T.Group(); scene.add(buste);
-  const mToile = new T.MeshStandardMaterial({ color: '#d9c7ae', roughness: 0.95 });
+  const mToile = new T.MeshStandardMaterial({ color: '#dccbb2', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 }); // reculé : son arête ne perce pas le tissu
   const mBois = new T.MeshStandardMaterial({ color: '#6b4128', roughness: 0.55 });
   const mFil = new T.LineBasicMaterial({ color: '#8d765a' });
-  const sol = new T.Mesh(new T.CircleGeometry(150, 64), new T.ShadowMaterial({ opacity: 0.22 }));
+  const sol = new T.Mesh(new T.CircleGeometry(190, 64), new T.ShadowMaterial({ opacity: 0.2 }));
+  sol.material.onBeforeCompile = (o) => { // l'ombre se dissout en s'éloignant du pied
+    o.vertexShader = o.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSol;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSol = position.xy;');
+    o.fragmentShader = o.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSol;').replace(/(gl_FragColor = vec4\( color, )(.*)( \);)/, '$1( $2 ) * ( 1.0 - smoothstep( 25.0, 175.0, length( vSol ) ) ) + 0.3 * exp( - dot( vSol, vSol ) / 700.0 )$3');
+  };
   sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; scene.add(sol);
 
   // Deux étoffes : la principale, et celle des parties contrastées.
   const mTissu = new T.MeshPhysicalMaterial({ side: T.DoubleSide, roughness: 0.85 }), mContraste = mTissu.clone(), etoffes = [mTissu, mContraste];
   let contrastes = new Set(), tendu = false, col = null, cadreL = null;
   const mTension = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.9, vertexColors: true });
-  const mCouture = new T.LineBasicMaterial({ transparent: true, opacity: 0.55 });
-  const mBouton = new T.MeshStandardMaterial({ color: '#f6efe2', roughness: 0.35 }), gBouton = new T.CylinderGeometry(0.75, 0.75, 0.3, 20);
+  const reglages = [mTissu, mContraste, mTension].map(etoffer);
+  let epais = 0.15, filVisible = false, details = null;
+  // Bouton à quatre trous et rebord.
+  const mBouton = new T.MeshPhysicalMaterial({ color: '#f6efe2', roughness: 0.3, clearcoat: 0.4 }), gBouton = new T.LatheGeometry([[0, 0.12], [0.42, 0.12], [0.5, 0.2], [0.6, 0.24], [0.69, 0.2], [0.72, 0.1], [0.7, 0], [0, 0]].map(([x, y]) => new T.Vector2(x, y)), 32);
+  {
+    const c = document.createElement('canvas'), g = (c.width = c.height = 128) && c.getContext('2d'), q = gBouton.attributes.position, u = gBouton.attributes.uv;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#4a4038';
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { g.beginPath(); g.arc(64 + x * 12, 64 + y * 12, 6.5, 0, 7); g.fill(); }
+    for (let i = 0; i < u.count; i++) u.setXY(i, 0.5 + q.getX(i) / 1.5, 0.5 + q.getZ(i) / 1.5);
+    mBouton.map = new T.CanvasTexture(c); mBouton.map.colorSpace = T.SRGBColorSpace;
+  }
   let rapportes = null, boutons = null;
-  let jupe = null, coutures = null, data = null, eclate = 0, cible = 0, hauteurSol = -110;
+  let jupe = null, data = null, eclate = 0, cible = 0, hauteurSol = -110;
 
   const NV = 9;
   function vider(g) { for (const o of [...g.children]) { o.geometry?.dispose(); g.remove(o); } }
@@ -69,16 +84,16 @@ export function creerVue(conteneur) {
     ligne(Array.from({ length: 72 }, (_, i) => { const [x, z] = corps.surface(8, (i / 72) * 2 * Math.PI, 1 - 0.28 / corps.section(8)[0]); return new T.Vector3(x, 8, z); }), true);
     // Bras de toile, terminés par une pastille de bois.
     if (corps.bras) for (const s of [1, -1]) {
-      const { A, d, n: e, long, rayon } = corps.bras, q = [], ix = [], nr = 40, nc = 28;
+      const { d2, axe, lieu, long, rayon } = corps.bras, q = [], ix = [], nr = 40, nc = 28;
       for (let j = 0; j <= nr; j++) {
         const t = -5 + ((long + 5) * j) / nr, r = Math.max(0.2, t < 0 ? Math.sqrt(Math.max(0, 1 - (t / 5) ** 2)) * rayon(0) : rayon(t)) - 0.6;
-        for (let i = 0; i < nc; i++) { const a = (i / nc) * 2 * Math.PI, c = Math.cos(a) * r; q.push(s * (A[0] + d[0] * t + e[0] * c), A[1] + d[1] * t + e[1] * c, A[2] + Math.sin(a) * r); }
+        for (let i = 0; i < nc; i++) { const [x, y, z] = lieu(t, (i / nc) * 2 * Math.PI, r); q.push(s * x, y, z); }
       }
       for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) { const a = j * nc + i, b = j * nc + ((i + 1) % nc); ix.push(...(s > 0 ? [a, a + nc, b, b, a + nc, b + nc] : [a, b, a + nc, b, b + nc, a + nc])); }
       const ga = new T.BufferGeometry(); ga.setAttribute('position', new T.Float32BufferAttribute(q, 3)); ga.setIndex(ix); ga.computeVertexNormals();
       const o = new T.Mesh(ga, mToile); o.castShadow = o.receiveShadow = true; buste.add(o);
       const bout = new T.Mesh(new T.CylinderGeometry(rayon(long) - 0.3, rayon(long) - 0.3, 1.2, 28), mBois);
-      bout.position.set(s * (A[0] + d[0] * (long + 0.5)), A[1] + d[1] * (long + 0.5), A[2]); bout.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(s * d[0], d[1], 0)); bout.castShadow = true; buste.add(bout);
+      const [bx, by, bz] = axe(long + 0.5); bout.position.set(s * bx, by, bz); bout.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(s * d2[0], d2[1], d2[2])); bout.castShadow = true; buste.add(bout);
     }
     // Jambes de toile.
     if (corps.jambe) for (const s of [1, -1]) {
@@ -98,69 +113,117 @@ export function creerVue(conteneur) {
     cyl(3, 17, 5, hauteurSol + 2.5);
   }
 
+  /** Feuille de détails : coutures creusées et piqûres de chaque pièce. */
+  function detailler(maille, patron) {
+    const zones = [], par = new Map(), porteurs = new Set(maille.surpiqures.flatMap((l) => l.map(([i]) => maille.pieces.findIndex((p) => i >= p.base && i < p.base + p.pts.length)))), p = patron.params;
+    const boite = (pts) => { const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]), x0 = Math.min(...xs), y0 = Math.min(...ys); return { x0, y0, l: Math.max(...xs) - x0, h: Math.max(...ys) - y0 }; };
+    const jean = filVisible; // fil visible : double piqûre sur toutes les coutures
+    maille.pieces.forEach((pc, n) => {
+      const cle = porteurs.has(n) ? n : pc.pts;
+      let z = par.get(cle);
+      if (!z) {
+        const lire = (l) => l.map((i) => pc.pts[i]), b = boite(pc.pts);
+        // Bord de la pièce, tourné autour des arêtes utilisées une seule fois.
+        const suite = new Map(), vus = new Set(pc.tris.flatMap(([i, j, k]) => [i + '_' + j, j + '_' + k, k + '_' + i]));
+        for (const t of pc.tris) for (let e = 0; e < 3; e++) { const i = t[e], j = t[(e + 1) % 3]; if (!vus.has(j + '_' + i)) suite.set(i, j); }
+        const contour = [], dep = suite.keys().next().value;
+        for (let i = dep, q = 0; q < suite.size; q++) { contour.push(pc.pts[i]); i = suite.get(i); if (i === dep || i === undefined) break; }
+        const piqures = [];
+        for (const l of pc.lignes) {
+          const pts = lire(l);
+          if (l.nom === 'ourlet' && pc.nom !== 'corsage' && !(p.volant && pc.nom === 'jupe')) piqures.push({ pts, d: [Math.max(0.6, pc.nom === 'manche' || pc.nom === 'volant' ? 1.8 : p.ourlet - 0.4)] });
+          else if (l.nom === 'bande') piqures.push({ pts, d: [0.25] });
+          else if (l.nom === 'encolure' && !patron.col) piqures.push({ pts, d: [0.6] });
+          else if (l.nom === 'emmanchure' && !patron.manche) piqures.push({ pts, d: [0.6] });
+          else if (jean && ['fourche', 'milieu'].includes(l.nom)) piqures.push({ pts, d: [0.25, 0.85] });
+          else if (jean && l.nom !== 'pince' && pc.dos) piqures.push({ pts, d: [0.25, 0.85] });
+        }
+        z = { ...b, contour: contour.length > 2 ? contour : pc.pts, coutures: pc.lignes.map(lire), piqures };
+        zones.push(z); par.set(cle, z);
+      }
+      pc.zone = z;
+    });
+    for (const l of maille.surpiqures) {
+      const pc = maille.pieces.find((q) => l[0][0] >= q.base && l[0][0] < q.base + q.pts.length);
+      pc.zone.piqures.push({ pts: l.map(([i, j, k, u, v, w]) => [0, 1].map((c) => u * pc.pts[i - pc.base][c] + v * pc.pts[j - pc.base][c] + w * pc.pts[k - pc.base][c])), d: jean ? [0, 0.6] : [0] });
+    }
+    for (const a of maille.ajouts) {
+      const n = a.bordure.length ? a.bordure.map((i) => a.pts[i]) : a.pts;
+      a.zone = { ...boite(a.pts), contour: n, coutures: [], piqures: [{ pts: [...n, n[0]], d: a.id === 'patte' ? [0.4] : jean ? [0.25, 0.85] : [0.25] }] };
+      zones.push(a.zone);
+    }
+    const t = maille.tombant, large = t ? t.bord.length * 0.9 : 0, zCol = t && { x0: 0, y0: 0, l: large, h: 7, contour: [[0, 0], [large, 0], [large, 7], [0, 7]], coutures: [], piqures: [{ pts: [[0, 0], [0, 7], [large, 7], [large, 0]], d: [0.35] }] };
+    if (zCol) zones.push(zCol);
+    const f = feuilleDetails(zones);
+    details?.dispose(); details = f.texture;
+    for (const r of reglages) r.tDetail.value = details;
+    return { lieu: f.lieu, zCol };
+  }
+
   function poserJupe(maille, patron) {
-    if (jupe) { scene.remove(jupe, coutures, rapportes, boutons, col); for (const o of [jupe, coutures, rapportes, col]) o.geometry.dispose(); boutons.dispose(); }
-    const n = maille.particule.length, pos = new Float32Array(3 * n), uv = new Float32Array(2 * n), plat = new Float32Array(3 * n);
+    if (jupe) { scene.remove(jupe, rapportes, boutons, col); for (const o of [jupe, rapportes, col]) o.geometry.dispose(); boutons.dispose(); }
+    const s = affiner(maille), n = s.n, uv = new Float32Array(2 * n), ici = new Float32Array(2 * n), det = new Float32Array(2 * n), plat = new Float32Array(3 * s.nb);
     const L = patron.params.longueur;
+    // Pourtour de chaque pièce rapportée : ses arêtes utilisées une seule fois.
+    for (const a of maille.ajouts) {
+      const vus = new Set(a.tris.flatMap(([i, j, k]) => [i + '_' + j, j + '_' + k, k + '_' + i])), suite = new Map();
+      for (const t of a.tris) for (let e = 0; e < 3; e++) { const i = t[e], j = t[(e + 1) % 3]; if (!vus.has(j + '_' + i)) suite.set(i, j); }
+      a.bordure = [];
+      for (let i = suite.keys().next().value, q = 0; q < suite.size && i !== undefined; q++) { a.bordure.push(i); i = suite.get(i); if (i === a.bordure[0]) break; }
+    }
+    const { lieu, zCol } = detailler(maille, patron), piece = new Int32Array(n);
+    maille.pieces.forEach((pc, q) => { pc.decalage = maille.pieces.findIndex((o) => o.nom === pc.nom && o.dos === pc.dos) + (pc.nom === 'manche' && pc.signe < 0 ? 0.5 : 0); for (let i = 0; i < pc.pts.length; i++) piece[pc.base + i] = q; });
+    for (let i = s.nb; i < s.n1; i++) piece[i] = piece[s.parents[2 * (i - s.nb)]];
+    for (let i = s.n1; i < n; i++) piece[i] = piece[s.sources[Math.floor((i - s.n1) / 3)]];
+    for (let k = 0; k < n; k++) {
+      const pc = maille.pieces[piece[k]], x = s.plat[2 * k], y = s.plat[2 * k + 1];
+      uv[2 * k] = pc.signe * x; uv[2 * k + 1] = -y;
+      ici[2 * k] = pc.signe * x + pc.decalage * 17.3; ici[2 * k + 1] = y + pc.decalage * 11.9; // les faux plis passent d'une moitié à l'autre
+      det.set(lieu(pc.zone, x, y), 2 * k);
+    }
     for (const pc of maille.pieces) pc.pts.forEach((p, i) => {
-      const k = pc.base + i, s = pc.signe, m = pc.nom === 'manche';
-      uv[2 * k] = s * p[0]; uv[2 * k + 1] = -p[1];
+      const k = pc.base + i, m = pc.nom === 'manche';
       // Vue éclatée : les pièces à plat, devant et derrière le buste.
-      const xb = s * ((m ? -p[0] : p[0]) + pc.decal[0] + (pc.dos ? 5 : 0));
+      const xb = pc.signe * ((m ? -p[0] : p[0]) + pc.decal[0] + (pc.dos ? 5 : 0));
       plat[3 * k] = xb; plat[3 * k + 1] = -p[1] + pc.decal[1]; plat[3 * k + 2] = pc.dos ? -42 : 42;
     });
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new T.BufferAttribute(new Float32Array(3 * n), 3));
-    g.setAttribute('color', new T.BufferAttribute(new Float32Array(3 * n), 3));
-    g.setAttribute('uv', new T.BufferAttribute(uv, 2));
-    g.setIndex(maille.triPlat.flat());
+    const attr = (g, o) => { for (const [k, [a, t]] of Object.entries(o)) g.setAttribute(k, new T.BufferAttribute(a, t)); return g; };
+    const g = attr(new T.BufferGeometry(), { position: [new Float32Array(3 * n), 3], normal: [new Float32Array(3 * n), 3], color: [new Float32Array(3 * n), 3], uv: [uv, 2], plat: [ici, 2], detail: [det, 2], creux: [new Float32Array(n), 1] });
+    g.setIndex(new T.BufferAttribute(s.index, 1));
     jupe = new T.Mesh(g, etoffes); jupe.castShadow = jupe.receiveShadow = true; jupe.frustumCulled = false;
-    // Traits de couture : côtés, milieu dos, pinces, bord de ceinture et ourlet.
-    const segs = [];
-    for (const pc of maille.pieces) for (const l of pc.lignes) for (let i = 1; i < l.length; i++) segs.push(pc.base + l[i - 1], pc.base + l[i]);
-    // Traits portés par le tissu : tour du col et des poches, bords de la patte de boutonnage.
-    const libres = [];
-    for (const [l, h] of [...maille.ajouts.filter((a) => !a.plat).map((a) => [a.contour, 0.5]), ...maille.surpiqures.map((s) => [s, 0.25])]) for (let i = 1; i < l.length; i++) libres.push([l[i - 1], h], [l[i], h]);
-    const lies = maille.ajouts.flatMap((a) => a.lies), ra = new T.BufferGeometry(), ruv = [], rix = [];
-    let deb = 0;
+    // Pièces rapportées : le dessus, puis une tranche qui descend jusqu'au tissu.
+    const lies = [], haut = [], ruv = [], rplat = [], rdet = [], rix = [];
     for (const a of maille.ajouts) {
-      const o = a.pc.signe * (a.pc.dos ? -1 : 1);
-      a.pts.forEach(([x, y]) => ruv.push(a.pc.signe * x, -y));
-      for (const [i, j, k] of a.tris) { const [A, B, C] = [a.pts[i], a.pts[j], a.pts[k]], s = ((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) * o; rix.push(deb + i, deb + (s > 0 ? k : j), deb + (s > 0 ? j : k)); }
-      a.debut = rix.length - 3 * a.tris.length; a.nombre = 3 * a.tris.length;
-      deb += a.pts.length;
+      const o = a.pc.signe * (a.pc.dos ? -1 : 1), deb = lies.length, na = a.pts.length, nt = a.bordure.length;
+      const point = (i, h) => { const [x, y] = a.pts[i]; lies.push(a.lies[i]); haut.push(h); ruv.push(a.pc.signe * x, -y); rplat.push(x + 5, y + 31); rdet.push(...lieu(a.zone, x, y)); };
+      a.pts.forEach((_, i) => point(i, 1)); a.bordure.forEach((i) => point(i, 0));
+      a.debut = rix.length;
+      let sens = 1;
+      for (const [i, j, k] of a.tris) { const [A, B, C] = [a.pts[i], a.pts[j], a.pts[k]], s = ((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) * o; sens = s; rix.push(deb + i, deb + (s > 0 ? k : j), deb + (s > 0 ? j : k)); }
+      a.bordure.forEach((i, q) => { const j = a.bordure[(q + 1) % nt], b0 = deb + na + q, b1 = deb + na + ((q + 1) % nt), t = [deb + i, b0, deb + j, deb + j, b0, b1]; rix.push(...(sens > 0 ? t.reverse() : t)); });
+      a.nombre = rix.length - a.debut;
     }
-    ra.setAttribute('position', new T.BufferAttribute(new Float32Array(3 * deb), 3)); ra.setAttribute('normal', new T.BufferAttribute(new Float32Array(3 * deb), 3));
-    ra.setAttribute('uv', new T.Float32BufferAttribute(ruv, 2)); ra.setIndex(rix);
-    rapportes = new T.Mesh(ra, etoffes); rapportes.castShadow = rapportes.receiveShadow = true; rapportes.frustumCulled = false; rapportes.visible = deb > 0;
+    const nr = lies.length, ra = attr(new T.BufferGeometry(), { position: [new Float32Array(3 * nr), 3], normal: [new Float32Array(3 * nr), 3], color: [new Float32Array(3 * nr).fill(0.9), 3], uv: [new Float32Array(ruv), 2], plat: [new Float32Array(rplat), 2], detail: [new Float32Array(rdet), 2], creux: [new Float32Array(nr), 1] });
+    ra.setIndex(rix);
+    rapportes = new T.Mesh(ra, etoffes); rapportes.castShadow = rapportes.receiveShadow = true; rapportes.frustumCulled = false; rapportes.visible = nr > 0;
     boutons = new T.InstancedMesh(gBouton, mBouton, Math.max(1, maille.boutons.length)); boutons.count = maille.boutons.length; boutons.castShadow = true; boutons.frustumCulled = false;
     // Tombant du col chemise : une surface rabattue qui part du haut du pied de col.
-    const kg = new T.BufferGeometry(), t = maille.tombant, nu = t ? t.bord.length : 0;
-    if (t) {
-      const ix = [], cuv = [];
-      for (let j = 0; j <= NV; j++) for (let i = 0; i < nu; i++) cuv.push(i * 1.2, j * 0.9);
-      for (let j = 0; j < NV; j++) for (let i = 0; i < nu - 1; i++) { const a = j * nu + i, b = a + 1; ix.push(a, a + nu, b, b, a + nu, b + nu); }
-      kg.setAttribute('uv', new T.Float32BufferAttribute(cuv, 2)); kg.setIndex(ix);
-    }
-    kg.setAttribute('position', new T.BufferAttribute(new Float32Array(3 * nu * (NV + 1)), 3));
+    const kg = new T.BufferGeometry(), t = maille.tombant, nu = t ? t.bord.length : 0, nk = nu * (NV + 1), kuv = [], kdet = [], ix = [];
+    for (let j = 0; j <= NV; j++) for (let i = 0; i < nu; i++) { kuv.push(i * 1.2, j * 0.9); kdet.push(...lieu(zCol, (i / (nu - 1)) * zCol.l, (j / NV) * zCol.h)); }
+    for (let j = 0; j < NV; j++) for (let i = 0; i < nu - 1; i++) { const a = j * nu + i, b = a + 1; ix.push(a, a + nu, b, b, a + nu, b + nu); }
+    attr(kg, { position: [new Float32Array(3 * nk), 3], uv: [new Float32Array(kuv), 2], plat: [new Float32Array(kuv), 2], detail: [new Float32Array(kdet), 2], creux: [new Float32Array(nk), 1], color: [new Float32Array(3 * nk).fill(0.9), 3] });
+    kg.setIndex(ix);
     col = new T.Mesh(kg, mTissu); col.castShadow = col.receiveShadow = true; col.frustumCulled = false; col.visible = nu > 0;
-    // Son bord : un bout, le bas, l'autre bout.
-    const chemin = nu ? [...Array.from({ length: NV + 1 }, (_, j) => j * nu), ...Array.from({ length: nu - 1 }, (_, i) => NV * nu + i + 1), ...Array.from({ length: NV }, (_, j) => (NV - j) * nu - 1)] : [];
-    const tourCol = chemin.flatMap((k, i) => (i ? [chemin[i - 1], k] : []));
-    const cg = new T.BufferGeometry();
-    cg.setAttribute('position', new T.BufferAttribute(new Float32Array(3 * (segs.length + libres.length + tourCol.length)), 3));
-    coutures = new T.LineSegments(cg, mCouture); coutures.frustumCulled = false;
-    scene.add(jupe, coutures, rapportes, boutons, col);
+    scene.add(jupe, rapportes, boutons, col);
+    data = { maille, patron, plat, L, large: patron.manche && patron.params.longueurManche > 40 ? 142 : 105, lies, haut, s, creux: new Float32Array(Math.max(...maille.particule) + 1), dernier: null };
     repartir(maille);
-    data = { maille, plat, segs, L, large: patron.manche && patron.params.longueurManche > 40 ? 142 : 105, lies, libres, tourCol };
   }
 
   /** Attribue à chaque pièce son étoffe. */
   function repartir(maille) {
     const partie = { ceinture: 'ceinture', pied: 'col', manche: 'manche', poignet: 'poignet', volant: 'volant' }, lequel = (k) => (contrastes.has(k) ? 1 : 0);
     jupe.geometry.clearGroups(); rapportes.geometry.clearGroups();
-    for (const p of maille.pieces) jupe.geometry.addGroup(p.debut, p.nombre, lequel(partie[p.nom] ?? (p.nom === 'jupe' && maille.pieces.some((q) => q.nom === 'corsage') ? 'bas' : null)));
+    maille.pieces.forEach((p, i) => jupe.geometry.addGroup(data.s.groupes[i].debut, data.s.groupes[i].nombre, lequel(partie[p.nom] ?? (p.nom === 'jupe' && maille.pieces.some((q) => q.nom === 'corsage') ? 'bas' : null))));
     for (const a of maille.ajouts) rapportes.geometry.addGroup(a.debut, a.nombre, lequel(a.id));
     col.material = etoffes[lequel('col')];
     jupe.material = tendu ? mTension : etoffes;
@@ -204,55 +267,45 @@ export function creerVue(conteneur) {
     col.geometry.computeVertexNormals();
   }
 
-  function actualiser(x, tension) {
-    const { maille, plat, segs, lies, libres, tourCol } = data, g = jupe.geometry, P = g.attributes.position.array, N = g.attributes.normal.array;
-    const np = x.length / 3, nor = new Float32Array(3 * np), e = eclate * eclate * (3 - 2 * eclate);
-    for (const [a, b, c] of maille.tris) {
-      const i = 3 * a, j = 3 * b, k = 3 * c;
-      const ux = x[j] - x[i], uy = x[j + 1] - x[i + 1], uz = x[j + 2] - x[i + 2], vx = x[k] - x[i], vy = x[k + 1] - x[i + 1], vz = x[k + 2] - x[i + 2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      for (const q of [i, j, k]) { nor[q] += nx; nor[q + 1] += ny; nor[q + 2] += nz; }
-    }
-    for (let i = 0; i < np; i++) { const l = Math.hypot(nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]) || 1; for (let c = 0; c < 3; c++) nor[3 * i + c] /= l; }
+  function actualiser(brut, tension) {
+    data.dernier = [brut, tension];
+    const x = lisser(data.s, data.maille.tris, brut, adoucir(data.maille.tris, normales(data.maille.tris, brut), 1));
+    const { maille, plat, lies, haut: niveau, s, creux } = data, g = jupe.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, Cr = g.attributes.creux.array;
+    const nor = adoucir(maille.tris, normales(maille.tris, x)), e = eclate * eclate * (3 - 2 * eclate);
+    creuser(maille.tris, x, nor, creux);
     for (const pc of maille.pieces) for (let q = 0; q < pc.pts.length; q++) {
       const k = pc.base + q, p = maille.particule[k], zp = pc.dos ? -1 : 1;
+      Cr[k] = creux[p] * (1 - e);
       for (let c = 0; c < 3; c++) {
         P[3 * k + c] = x[3 * p + c] * (1 - e) + plat[3 * k + c] * e;
         N[3 * k + c] = nor[3 * p + c] * (1 - e) + (c === 2 ? zp * e : 0);
       }
     }
+    completer(s, P, N, Cr, epais);
     if (tension) {
-      const C = g.attributes.color.array, col = new T.Color();
+      const C = g.attributes.color.array, teinte = new T.Color();
       const paliers = [[0, '#f4efe6'], [0.01, '#f6d55c'], [0.03, '#e8622c'], [0.06, '#9c1230']].map(([v, c]) => [v, new T.Color(c)]);
-      for (let k = 0; k < maille.particule.length; k++) {
+      for (let k = 0; k < s.nb; k++) {
         const v = tension[maille.particule[k]];
         let i = 0; while (i < 2 && v > paliers[i + 1][0]) i++;
         const [v0, c0] = paliers[i], [v1, c1] = paliers[i + 1];
-        col.copy(c0).lerp(c1, Math.min(1, Math.max(0, (v - v0) / (v1 - v0)))).toArray(C, 3 * k);
+        teinte.copy(c0).lerp(c1, Math.min(1, Math.max(0, (v - v0) / (v1 - v0)))).toArray(C, 3 * k);
       }
+      for (let i = s.nb; i < s.n1; i++) for (let c = 0; c < 3; c++) C[3 * i + c] = (C[3 * s.parents[2 * (i - s.nb)] + c] + C[3 * s.parents[2 * (i - s.nb) + 1] + c]) / 2;
+      for (let i = s.n1; i < s.n; i++) for (let c = 0; c < 3; c++) C[3 * i + c] = C[3 * s.sources[Math.floor((i - s.n1) / 3)] + c];
       g.attributes.color.needsUpdate = true;
     }
-    const S = coutures.geometry.attributes.position.array;
-    segs.forEach((k, i) => { for (let c = 0; c < 3; c++) S[3 * i + c] = P[3 * k + c] + N[3 * k + c] * 0.28; });
-    // Point porté par un triangle du tissu, écarté de h.
-    const porte = ([i, j, k, u, v, w], h) => {
-      const p = [0, 0, 0], q = [0, 0, 0];
-      for (let c = 0; c < 3; c++) { q[c] = u * N[3 * i + c] + v * N[3 * j + c] + w * N[3 * k + c]; p[c] = u * P[3 * i + c] + v * P[3 * j + c] + w * P[3 * k + c] + q[c] * h; }
-      return [p, q];
-    };
-    if (maille.tombant) { rabattre(x, e); col.visible = e < 0.5;
-      const K = col.geometry.attributes.position.array, M = col.geometry.attributes.normal.array;
-      tourCol.forEach((k, i) => { for (let c = 0; c < 3; c++) S[3 * (segs.length + libres.length + i) + c] = col.visible ? K[3 * k + c] + M[3 * k + c] * 0.12 : K[0]; }); }
-    libres.forEach(([l, h], i) => { const [p] = porte(l, h); for (let c = 0; c < 3; c++) S[3 * (segs.length + i) + c] = p[c]; });
+    if (maille.tombant) { rabattre(x, e); col.visible = e < 0.5; }
+    const p = [0, 0, 0], q = [0, 0, 0];
     if (lies.length) {
-      const RP = rapportes.geometry.attributes.position, RN = rapportes.geometry.attributes.normal;
-      lies.forEach((l, i) => { const [p, q] = porte(l, 0.32); RP.array.set(p, 3 * i); RN.array.set(q, 3 * i); });
+      const RP = rapportes.geometry.attributes.position, RN = rapportes.geometry.attributes.normal, dessus = 0.12 + epais;
+      lies.forEach((l, i) => { porter(P, N, l, niveau[i] ? dessus : -0.05, p, q); RP.array.set(p, 3 * i); RN.array.set(q, 3 * i); });
       RP.needsUpdate = RN.needsUpdate = true;
     }
     const mat = new T.Matrix4(), rot = new T.Quaternion(), haut = new T.Vector3(0, 1, 0), un = new T.Vector3(1, 1, 1);
-    maille.boutons.forEach((l, i) => { const [p, q] = porte(l, 0.35); rot.setFromUnitVectors(haut, new T.Vector3(...q).normalize()); boutons.setMatrixAt(i, mat.compose(new T.Vector3(...p), rot, un)); });
+    maille.boutons.forEach((l, i) => { porter(P, N, l, 0.24 + epais, p, q); rot.setFromUnitVectors(haut, new T.Vector3(...q).normalize()); boutons.setMatrixAt(i, mat.compose(new T.Vector3(...p), rot, un)); });
     boutons.instanceMatrix.needsUpdate = true;
-    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = coutures.geometry.attributes.position.needsUpdate = true;
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = g.attributes.creux.needsUpdate = true;
   }
 
   const vue = {
@@ -265,18 +318,23 @@ export function creerVue(conteneur) {
     actualiser,
     /** o : { tissu, matiere, motif, couleur, couleur2, echelle, contraste: [parties], couleurContraste, couleurBouton }. */
     habiller(o) {
-      const m = o.matiere, sombre = clarte(o.couleur) < 0.25;
-      for (const [mat, c, motif] of [[mTissu, o.couleur, o.motif], [mContraste, o.couleurContraste, 'uni']]) {
-        const [toile, cm] = tuile({ ...o, couleur: c, motif });
+      const m = o.matiere;
+      [[mTissu, o.couleur, o.motif], [mContraste, o.couleurContraste, 'uni']].forEach(([mat, c, motif], i) => {
+        const [toile, cm, grain] = tuile({ ...o, couleur: c, motif }), r = reglages[i];
         mat.map?.dispose();
         const t = new T.CanvasTexture(toile);
         t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1 / cm, 1 / cm); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
         mat.map = t; mat.roughness = m.rugueux; mat.sheen = m.brillant; mat.sheenRoughness = 0.45;
-        mat.sheenColor.set(melange(c, '#ffffff', 0.5));
+        mat.sheenColor.set(melange(c, '#ffffff', 0.35));
         mat.transparent = !!m.opacite; mat.opacity = m.opacite ?? 1; mat.needsUpdate = true;
-      }
+        r.tFil.value.dispose(); r.tFil.value = reliefFil(grain, cm, 0.012); r.cmFil.value = cm; r.uFil.value = m.relief; r.uFroisse.value = m.froisse;
+        r.uPique.value.set(m.fil ?? melange(c, clarte(c) < 0.25 ? '#ffffff' : '#000000', 0.18));
+      });
       mBouton.color.set(o.couleurBouton);
-      mCouture.color.set(m.fil ?? melange(o.couleur, sombre ? '#ffffff' : '#000000', 0.45)); mCouture.opacity = m.fil ? 0.95 : 0.55;
+      const avant = [epais, filVisible];
+      epais = m.epais; filVisible = !!m.fil;
+      if (jupe && avant[1] !== filVisible) detailler(data.maille, data.patron);
+      if (jupe && avant[0] !== epais && data.dernier) actualiser(...data.dernier);
       contrastes = new Set(o.contraste);
       if (jupe) repartir(data.maille);
     },

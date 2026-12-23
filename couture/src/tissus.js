@@ -1,23 +1,23 @@
 // Matières et imprimés : comportement en 3D et aspect. Les textures sont dessinées, sans image externe.
 
-/** pli : raideur ; biais, etire : souplesse ; frein : amortissement ; armure : grain visible. */
+/** pli : raideur ; biais, etire : souplesse ; frein : amortissement ; armure : grain visible ; froisse : cassures ; epais : épaisseur en cm ; relief : hauteur du grain. */
 export const TISSUS = {
-  popeline: { nom: 'Popeline de coton', famille: 'Légers', pli: 0.035, biais: 0.55, etire: 0, frein: 0.9985, brillant: 0.05, rugueux: 0.85, armure: 'fin' },
-  oxford: { nom: 'Oxford', famille: 'Légers', pli: 0.05, biais: 0.6, etire: 0, frein: 0.998, brillant: 0, rugueux: 0.9, armure: 'natte' },
-  lin: { nom: 'Lin', famille: 'Légers', pli: 0.06, biais: 0.55, etire: 0, frein: 0.998, brillant: 0, rugueux: 0.95, armure: 'flamme' },
-  viscose: { nom: 'Viscose fluide', famille: 'Légers', pli: 0.012, biais: 0.3, etire: 0, frein: 0.998, brillant: 0.25, rugueux: 0.6, armure: 'fin' },
-  crepe: { nom: 'Crêpe', famille: 'Légers', pli: 0.018, biais: 0.35, etire: 0.05, frein: 0.9975, brillant: 0.05, rugueux: 0.95, armure: 'grain' },
-  satin: { nom: 'Satin', famille: 'Légers', pli: 0.015, biais: 0.3, etire: 0, frein: 0.998, brillant: 0.9, rugueux: 0.28, armure: 'lisse' },
-  mousseline: { nom: 'Mousseline', famille: 'Légers', pli: 0.006, biais: 0.25, etire: 0, frein: 0.997, brillant: 0.1, rugueux: 0.8, armure: 'fin', opacite: 0.72 },
-  gabardine: { nom: 'Gabardine', famille: 'Épais', pli: 0.1, biais: 0.65, etire: 0, frein: 0.9975, brillant: 0.05, rugueux: 0.85, armure: 'serge' },
-  denim: { nom: 'Denim', famille: 'Épais', pli: 0.2, biais: 0.8, etire: 0, frein: 0.9975, brillant: 0, rugueux: 0.95, armure: 'denim', fil: '#d9913a' },
-  velours: { nom: 'Velours', famille: 'Épais', pli: 0.11, biais: 0.6, etire: 0, frein: 0.997, brillant: 1, rugueux: 1, armure: 'lisse', sens: true },
-  simili: { nom: 'Simili cuir', famille: 'Épais', pli: 0.22, biais: 0.85, etire: 0, frein: 0.997, brillant: 0, rugueux: 0.42, armure: 'cuir' },
-  lainage: { nom: 'Lainage', famille: 'Chauds', pli: 0.09, biais: 0.5, etire: 0, frein: 0.997, brillant: 0.5, rugueux: 1, armure: 'chine' },
-  flanelle: { nom: 'Flanelle', famille: 'Chauds', pli: 0.06, biais: 0.45, etire: 0, frein: 0.997, brillant: 0.6, rugueux: 1, armure: 'duvet' },
-  tweed: { nom: 'Tweed', famille: 'Chauds', pli: 0.14, biais: 0.6, etire: 0, frein: 0.997, brillant: 0.2, rugueux: 1, armure: 'tweed' },
-  jersey: { nom: 'Jersey', famille: 'Extensibles', pli: 0.012, biais: 0.4, etire: 0.45, frein: 0.997, brillant: 0.1, rugueux: 0.8, armure: 'maille' },
-  molleton: { nom: 'Molleton', famille: 'Extensibles', pli: 0.07, biais: 0.5, etire: 0.3, frein: 0.997, brillant: 0.3, rugueux: 1, armure: 'maille' },
+  popeline: { nom: 'Popeline de coton', famille: 'Légers', pli: 0.035, biais: 0.55, etire: 0, frein: 0.9985, brillant: 0.05, rugueux: 0.85, armure: 'fin', froisse: 0.5, epais: 0.13, relief: 0.5 },
+  oxford: { nom: 'Oxford', famille: 'Légers', pli: 0.05, biais: 0.6, etire: 0, frein: 0.998, brillant: 0, rugueux: 0.9, armure: 'natte', froisse: 0.45, epais: 0.16, relief: 1 },
+  lin: { nom: 'Lin', famille: 'Légers', pli: 0.06, biais: 0.55, etire: 0, frein: 0.998, brillant: 0, rugueux: 0.95, armure: 'flamme', froisse: 1, epais: 0.17, relief: 1 },
+  viscose: { nom: 'Viscose fluide', famille: 'Légers', pli: 0.012, biais: 0.3, etire: 0, frein: 0.998, brillant: 0.25, rugueux: 0.6, armure: 'fin', froisse: 0.3, epais: 0.1, relief: 0.4 },
+  crepe: { nom: 'Crêpe', famille: 'Légers', pli: 0.018, biais: 0.35, etire: 0.05, frein: 0.9975, brillant: 0.05, rugueux: 0.95, armure: 'grain', froisse: 0.2, epais: 0.12, relief: 0.9 },
+  satin: { nom: 'Satin', famille: 'Légers', pli: 0.015, biais: 0.3, etire: 0, frein: 0.998, brillant: 0.7, rugueux: 0.46, armure: 'lisse', froisse: 0.12, epais: 0.1, relief: 0.12 },
+  mousseline: { nom: 'Mousseline', famille: 'Légers', pli: 0.006, biais: 0.25, etire: 0, frein: 0.997, brillant: 0.1, rugueux: 0.8, armure: 'fin', froisse: 0.2, epais: 0.07, relief: 0.5, opacite: 0.72 },
+  gabardine: { nom: 'Gabardine', famille: 'Épais', pli: 0.1, biais: 0.65, etire: 0, frein: 0.9975, brillant: 0.05, rugueux: 0.85, armure: 'serge', froisse: 0.25, epais: 0.22, relief: 0.7 },
+  denim: { nom: 'Denim', famille: 'Épais', pli: 0.2, biais: 0.8, etire: 0, frein: 0.9975, brillant: 0, rugueux: 0.95, armure: 'denim', froisse: 0.5, epais: 0.27, relief: 1, fil: '#d9913a' },
+  velours: { nom: 'Velours', famille: 'Épais', pli: 0.11, biais: 0.6, etire: 0, frein: 0.997, brillant: 1, rugueux: 1, armure: 'lisse', froisse: 0.15, epais: 0.3, relief: 0.2, sens: true },
+  simili: { nom: 'Simili cuir', famille: 'Épais', pli: 0.22, biais: 0.85, etire: 0, frein: 0.997, brillant: 0, rugueux: 0.42, armure: 'cuir', froisse: 0.3, epais: 0.25, relief: 0.9 },
+  lainage: { nom: 'Lainage', famille: 'Chauds', pli: 0.09, biais: 0.5, etire: 0, frein: 0.997, brillant: 0.5, rugueux: 1, armure: 'chine', froisse: 0.15, epais: 0.36, relief: 1 },
+  flanelle: { nom: 'Flanelle', famille: 'Chauds', pli: 0.06, biais: 0.45, etire: 0, frein: 0.997, brillant: 0.6, rugueux: 1, armure: 'duvet', froisse: 0.2, epais: 0.28, relief: 0.6 },
+  tweed: { nom: 'Tweed', famille: 'Chauds', pli: 0.14, biais: 0.6, etire: 0, frein: 0.997, brillant: 0.2, rugueux: 1, armure: 'tweed', froisse: 0.15, epais: 0.38, relief: 1.3 },
+  jersey: { nom: 'Jersey', famille: 'Extensibles', pli: 0.012, biais: 0.4, etire: 0.45, frein: 0.997, brillant: 0.1, rugueux: 0.8, armure: 'maille', froisse: 0.15, epais: 0.15, relief: 0.8 },
+  molleton: { nom: 'Molleton', famille: 'Extensibles', pli: 0.07, biais: 0.5, etire: 0.3, frein: 0.997, brillant: 0.3, rugueux: 1, armure: 'maille', froisse: 0.15, epais: 0.34, relief: 0.8 },
 };
 
 /** cm : taille réelle du raccord à l'échelle 1. */
@@ -83,16 +83,16 @@ function tisser(g, t, armure, cm) {
     for (let q = 0; q < 3; q++) { const w = p[4 * i + q]; p[4 * i + q] = w + k + (teinte > 0 ? (245 - w) * teinte : w * teinte); }
   }
   g.putImageData(d, 0, 0);
+  return lisse;
 }
 
-/** Tuile de tissu. Renvoie le canevas et sa taille réelle en cm. */
+/** Tuile de tissu. Renvoie le canevas, sa taille réelle en cm et le relief du grain. */
 export function tuile({ tissu, motif = 'uni', couleur, couleur2 = '#ffffff', echelle = 1 }, t = 512) {
   const c = document.createElement('canvas'), g = (c.width = c.height = t) && c.getContext('2d', { willReadFrequently: true });
   const cm = motif === 'uni' ? 4 : RACCORD[motif] * echelle;
   g.fillStyle = couleur; g.fillRect(0, 0, t, t);
   imprimer(g, t, motif, couleur2);
-  tisser(g, t, TISSUS[tissu].armure, cm);
-  return [c, cm];
+  return [c, cm, tisser(g, t, TISSUS[tissu].armure, cm)];
 }
 
 /** Petit échantillon pour les boutons : `large` cm de tissu dans `px` pixels. */

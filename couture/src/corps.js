@@ -74,7 +74,18 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
     const libre = (a) => [-21, -24, -28].every((d) => { const y = yE + d, sy = (A[1] - y) / Math.cos(a); return A[0] + Math.sin(a) * sy - r0 / Math.cos(a) > fA(y) + 0.5; });
     let inc = (26 * Math.PI) / 180;
     while (inc < 0.9 && !libre(inc)) inc += 0.02;
-    bras = { A, d: [Math.sin(inc), -Math.cos(inc), 0], n: [Math.cos(inc), Math.sin(inc), 0], long,
+    // Le coude est souple : l'avant-bras retombe presque droit et part un peu vers l'avant.
+    const d = [Math.sin(inc), -Math.cos(inc), 0], n = [Math.cos(inc), Math.sin(inc), 0], avant = 0.3, i2 = inc * 0.35, coude = 29;
+    const d2 = [Math.sin(i2) * Math.cos(avant), -Math.cos(i2) * Math.cos(avant), Math.sin(avant)], C = A.map((v, k) => v + d[k] * coude);
+    const unir = (v) => { const l = Math.hypot(...v); return v.map((q) => q / l); }, scal = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const repere = (s) => {
+      const t = Math.min(1, Math.max(0, (s - coude + 5) / 10)), u = t * t * (3 - 2 * t), e = unir(d.map((v, k) => v + (d2[k] - v) * u)), p = scal(n, e), m = unir(n.map((v, k) => v - p * e[k]));
+      return [e, m, [e[1] * m[2] - e[2] * m[1], e[2] * m[0] - e[0] * m[2], e[0] * m[1] - e[1] * m[0]]];
+    };
+    const axe = (s) => (s < coude ? A.map((v, k) => v + d[k] * s) : C.map((v, k) => v + d2[k] * (s - coude)));
+    bras = { A, C, d, d2, coude, long, axe, repere,
+      /** Point à la distance s de l'épaule, tourné de a autour du bras (0 = dehors), à r de son axe. */
+      lieu(s, a, r) { const c = axe(s), [, m, b] = repere(s), x = Math.cos(a) * r, z = Math.sin(a) * r; return c.map((v, k) => v + m[k] * x + b[k] * z); },
       rayon: (s) => r0 + (r1 - r0) * Math.min(1, Math.max(0, (s - 10) / (long - 10))) };
   }
 
@@ -120,12 +131,17 @@ export function creerCorps({ taille: W, hanches: H, hautHanches: hh, poitrine: B
     },
     /** Même chose pour les bras. */
     repousserBras(pos, i, epaisseur, sortie) {
-      const g = pos[i] < 0 ? -1 : 1, { A, d } = bras;
-      const px = pos[i] * g - A[0], py = pos[i + 1] - A[1], pz = pos[i + 2] - A[2];
-      const s = Math.min(bras.long, Math.max(0, px * d[0] + py * d[1]));
-      const x = px - d[0] * s, y = py - d[1] * s, l = Math.sqrt(x * x + y * y + pz * pz), manque = bras.rayon(s) + epaisseur - l;
+      const g = pos[i] < 0 ? -1 : 1, { A, C, d, d2, coude, long } = bras;
+      // Bras puis avant-bras : on retient le plus proche.
+      let manque = -Infinity, X = 0, Y = 0, Z = 0, l = 0;
+      for (let q = 0; q < 2; q++) {
+        const o = q ? C : A, e = q ? d2 : d, px = pos[i] * g - o[0], py = pos[i + 1] - o[1], pz = pos[i + 2] - o[2];
+        const s = Math.min(q ? long - coude : coude, Math.max(0, px * e[0] + py * e[1] + pz * e[2]));
+        const x = px - e[0] * s, y = py - e[1] * s, z = pz - e[2] * s, h = Math.sqrt(x * x + y * y + z * z), m = bras.rayon(q ? s + coude : s) + epaisseur - h;
+        if (m > manque) { manque = m; X = x; Y = y; Z = z; l = h; }
+      }
       if (manque <= 0 || l < 1e-6) return 0;
-      sortie[0] = (g * x) / l; sortie[1] = y / l; sortie[2] = pz / l;
+      sortie[0] = (g * X) / l; sortie[1] = Y / l; sortie[2] = Z / l;
       for (let c = 0; c < 3; c++) pos[i + c] += sortie[c] * manque;
       return manque;
     },

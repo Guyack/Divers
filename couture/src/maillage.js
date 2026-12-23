@@ -232,13 +232,13 @@ export function mailler(patron, corps, pas = 2) {
   // Manches : enroulées autour des bras, couture dessous.
   let bras = null;
   if (M) {
-    const { A, d, n } = corps.bras, dessous = graduer([], longueur(M.bords[2].segs[0]), pas);
+    const dessous = graduer([], longueur(M.bords[2].segs[0]), pas);
     const m = mailleDemi(M, { teteDos: emmanchures[1].map((v) => 1 - v).reverse(), teteDevant: emmanchures[0], dessous, dessousDos: dessous.map((v) => 1 - v).reverse() }, pas);
     bras = [1, -1].map((s) => {
       const pc = poser(m, 'manche', false, s, ([x, y]) => {
         const c = Math.max(0, y - M.h) / Math.max(1, M.L - M.h), W = M.W + (M.bas - M.W) * c, a = Math.max(-1, Math.min(1, x / (x > 0 ? M.l[0] * (W / M.W) : M.l[1] * (W / M.W)))) * Math.PI;
-        const r = Math.max(W / 2 / Math.PI, corps.bras.rayon(y) + 0.5), u = Math.cos(a) * r;
-        return [A[0] + d[0] * (y - 4) + n[0] * u, A[1] + d[1] * (y - 4) + n[1] * u, A[2] + Math.sin(a) * r];
+        const r = Math.max(W / 2 / Math.PI, corps.bras.rayon(y) + 0.5), u = y - 4;
+        return corps.bras.lieu(u, a, r);
       }, [58, (corsage[0].base ?? 40) - 6]);
       pc.sens = -1;
       return pc;
@@ -282,6 +282,7 @@ export function mailler(patron, corps, pas = 2) {
       }
       const b = poser({ pts, tris }, 'ceinture', q.dos, q.signe, ([x, y]) => { const u = (x / quart.longTaille) * (Math.PI / 2); return cone(q.dos ? Math.PI - u : u, -y - descente); }, [q.nom === 'jambe' ? (q.dos ? 14 : 7) : 0, 8]);
       b.raide = true;
+      for (const r of [0, rangs]) b.lignes.push(Object.assign(t.map((_, i) => r * larg + i), { nom: 'bande' }));
       q.bord.taille.forEach((g, i) => souder(b.base + i, q.base + g));
       bandes.push({ b, larg });
     }
@@ -300,7 +301,7 @@ export function mailler(patron, corps, pas = 2) {
     const rang = (r) => Array.from({ length: n }, (_, i) => pc.base + r * n + i);
     ids.forEach((g, i) => souder(g, pc.base + i));
     pc.raide = true;
-    pc.lignes.push(rang(0).map((g) => g - pc.base), rang(rangs).map((g) => g - pc.base));
+    pc.lignes.push(Object.assign(rang(0).map((g) => g - pc.base), { nom: 'bande' }), Object.assign(rang(rangs).map((g) => g - pc.base), { nom: 'bande' }));
     return { pc, rang, n, rangs };
   };
   let tombant = null;
@@ -319,21 +320,22 @@ export function mailler(patron, corps, pas = 2) {
     if (patron.col.tombant) tombant = { ...patron.col.tombant, bord: [...cols[0].rang(3)].reverse().concat(cols[1].rang(3).slice(1)) };
   }
   if (bras && M.poignet) for (const q of bras) {
-    const { d, A } = corps.bras, ids = q.bord.ourlet.map((g) => q.base + g), n = ids.length, abs = q.bord.ourlet.map((_, i) => (M.poignet * i) / (n - 1) - M.poignet / 2), rp = M.poignet / 2 / Math.PI;
+    const B = corps.bras, ids = q.bord.ourlet.map((g) => q.base + g), n = ids.length, abs = q.bord.ourlet.map((_, i) => (M.poignet * i) / (n - 1) - M.poignet / 2), rp = M.poignet / 2 / Math.PI;
     const r = ruban('poignet', false, q.signe, ids, abs, M.hp, M.hp > 4 ? 3 : 2, ([x, y, z], v) => {
-      const s = (x - A[0]) * d[0] + (y - A[1]) * d[1], c = [A[0] + d[0] * s, A[1] + d[1] * s, A[2]], e = [x - c[0], y - c[1], z - c[2]], l = Math.hypot(...e) || 1;
-      return [0, 1, 2].map((k) => c[k] + (e[k] / l) * rp + (k < 2 ? d[k] * M.hp * v : 0));
+      const o = y < B.C[1] ? B.C : B.A, d = o === B.C ? B.d2 : B.d, s = (x - o[0]) * d[0] + (y - o[1]) * d[1] + (z - o[2]) * d[2], c = o.map((v, k) => v + d[k] * s), e = [x - c[0], y - c[1], z - c[2]], l = Math.hypot(...e) || 1;
+      return [0, 1, 2].map((k) => c[k] + (e[k] / l) * rp + d[k] * M.hp * v);
     }, [58, (corsage[0].base ?? 40) - 6 - M.L - 3]);
     r.pc.sens = 1;
     for (let v = 0; v <= r.rangs; v++) souder(r.rang(v)[0], r.rang(v)[n - 1]);
   }
 
   // Traits de couture à dessiner.
+  const nommer = (l, nom) => Object.assign([...l], { nom });
   for (const q of pieces) {
     if (['ceinture', 'pied', 'poignet'].includes(q.nom)) continue;
-    for (const nom of ['cote', 'epaule', 'ourlet', 'encolure', 'emmanchure', 'taille', 'fente', 'dessous', 'entrejambe', 'fourche']) if (q.bord[nom]) q.lignes.push(q.bord[nom]);
-    if (q.dos && q.bord.milieu && q.nom !== 'volant' && p.ouverture !== 'devant' && p.vetement !== 'tshirt') q.lignes.push(q.bord.milieu);
-    for (const d of q.pinces) q.lignes.push(d.gauche);
+    for (const nom of ['cote', 'epaule', 'ourlet', 'encolure', 'emmanchure', 'taille', 'fente', 'dessous', 'entrejambe', 'fourche']) if (q.bord[nom]) q.lignes.push(nommer(q.bord[nom], nom));
+    if (q.dos && q.bord.milieu && q.nom !== 'volant' && p.ouverture !== 'devant' && p.vetement !== 'tshirt') q.lignes.push(nommer(q.bord.milieu, 'milieu'));
+    for (const d of q.pinces) q.lignes.push(nommer(d.gauche, 'pince'), nommer(d.droite, 'pince'));
   }
 
   // Pièces rapportées (col, poches), boutons et surpiqûres : posés sur le tissu, ils le suivent.

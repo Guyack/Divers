@@ -36,6 +36,8 @@ Tests (Node 22 ou plus) : `npm test`
 | `src/simulation.js` | Tombé du tissu |
 | `src/tissus.js` | Matières, imprimés, couleurs |
 | `src/vue3d.js` | Affichage 3D |
+| `src/surface.js` | Surface affichée : plis lissés, épaisseur aux bords |
+| `src/etoffe.js` | Aspect du tissu : grain, froissage, coutures creusées, piqûres, lumière de studio |
 | `src/impression.js`, `src/pdf.js` | Planches A4, A0, projecteur |
 | `src/coupe.js` | Plan de coupe et métrage |
 | `src/gamme.js` | Fournitures et ordre de montage |
@@ -51,8 +53,10 @@ Tests (Node 22 ou plus) : `npm test`
 - Le pantalon fait une petite bosse aux côtés, sous les hanches, dans la 3D.
 - La 3D montre longueur, volume et aisance ; elle ne garantit pas le bien-aller.
 - Le tissu ne se heurte pas à lui-même : des plis très serrés peuvent se traverser.
+- Les fronces se résument à quelques grands plis : la maille est trop large pour les petits.
+- Les faux plis fins sont un effet d'aspect ; seuls les grands plis viennent du calcul du tombé.
 - Les matières sont réglées à l'œil, pas mesurées sur de vrais tissus.
-- Le buste n'a pas de ventre réglable. Ses bras n'apparaissent qu'avec des manches, ses jambes qu'avec un pantalon ou un short, et ils ne se plient pas.
+- Le buste n'a pas de ventre réglable. Ses bras n'apparaissent qu'avec des manches, ses jambes qu'avec un pantalon ou un short. Les bras sont légèrement pliés, dans une pose fixe.
 - Les tailles homme standard sont des repères courants, pas un barème officiel.
 - Pas encore de veste, de manteau ni de capuche. La chemise n'a pas d'empiècement d'épaules et le gilet n'a pas de pointes. La fente de poignet et la braguette sont dans le montage, pas dans la 3D. Fente simple, sans rabat croisé.
 - Les poches dans la couture et la doublure sont dans le patron et le montage, mais pas dans la 3D. Le col claudine et les poches plaquées y sont posés sur le tissu, sans épaisseur propre.
