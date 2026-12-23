@@ -1,0 +1,63 @@
+:root{color-scheme:light dark;
+  --scene:light-dark(#f0b7a9,#5a2231);--fond:light-dark(#fff,#210d14);--encre:light-dark(#3a0d1b,#fbe9e4);
+  --doux:light-dark(#7d4a56,#d9a9a6);--trait:light-dark(#ecd3cd,#4d2430);--metre:#ffd21f;--sur-metre:#3a0d1b;--champ:light-dark(#fdf3f0,#33151f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--fond);color:var(--encre);font:400 16px/1.45 Jost,"Century Gothic",Futura,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:1px solid var(--trait);background:var(--fond);border-radius:4px;padding:0 14px}
+:focus-visible{outline:3px solid var(--metre);outline-offset:2px;box-shadow:0 0 0 2px var(--encre)}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px;padding:8px 20px;flex:none}
+h1{font-size:26px;font-weight:600;line-height:1.05;margin:0}
+nav{display:flex;gap:4px}
+nav button{border:0;border-radius:0;border-bottom:4px solid transparent;font-weight:500}
+nav button[aria-selected=true]{border-color:var(--metre)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 380px}
+#scene{position:relative;background:var(--scene);overflow:hidden}
+#vue-3d,#toile,#vue-patron{position:absolute;inset:0}
+#toile canvas{display:block;touch-action:none}
+#etat{position:absolute;max-width:32%;left:16px;top:12px;margin:0;font-weight:500}
+.outils{position:absolute;left:12px;right:12px;bottom:14px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.outils button{border-color:transparent}
+button[aria-pressed=true],.choix button[aria-pressed=true]{background:var(--metre);color:var(--sur-metre);border-color:var(--metre);font-weight:500}
+#legende{position:absolute;right:16px;top:12px;margin:0;display:flex;gap:8px;align-items:center;font-size:14px;font-weight:500}
+#legende i{width:90px;height:12px;background:linear-gradient(90deg,#f4efe6,#f6d55c 17%,#e8622c 50%,#9c1230)}
+#vue-patron{overflow:auto;padding:20px}
+#planche{background:#fff;color:#3a0d1b;padding:8px;max-width:1100px;margin:auto}
+#planche svg{display:block;width:100%;height:auto;min-width:560px}
+#planche path{fill:none;stroke:#3a0d1b;stroke-width:.12;stroke-linejoin:round}
+#planche .coupe{fill:#fdf3f0;stroke-width:.28}
+#planche .couture,#planche .pince{stroke:#b3203f;stroke-width:.16;stroke-dasharray:.8 .5}
+#planche text{fill:#3a0d1b;font-family:inherit}
+#planche{overflow-x:auto}
+form{overflow-y:auto;padding:0 20px 28px}
+#chiffres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 -20px;padding:14px 20px;background:var(--metre);color:var(--sur-metre);gap:10px}
+dt{font-size:14px;line-height:1.2}dd{margin:0;font-size:22px;font-weight:600;line-height:1.2}
+fieldset{border:0;border-bottom:1px solid var(--trait);margin:0;padding:18px 0}
+legend{float:left;width:100%;font-size:19px;font-weight:600;padding:0;margin-bottom:10px}
+legend+*{clear:both}
+.choix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.choix button,.pdf button{padding:0 6px}
+.curseur{display:grid;grid-template-columns:1fr auto;margin-top:8px}
+.curseur output{font-weight:600}
+.curseur input{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--encre)}
+.grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;clear:both}
+.grille label{font-size:15px}
+input[type=number],select,input[type=color]{width:100%;height:44px;border:1px solid var(--trait);background:var(--champ);border-radius:4px;padding:0 10px}
+input[type=color]{padding:4px}
+.ligne{display:grid;grid-template-columns:1fr 1.15fr;align-items:center;gap:10px;margin-bottom:8px;clear:both}
+.aide{font-size:14px;color:var(--doux);margin:10px 0 0}
+.pdf{display:grid;gap:6px;clear:both}
+.pdf button{background:var(--encre);color:var(--fond);border-color:var(--encre);font-weight:500}
+.discret{width:100%;margin-top:18px}
+@media(max-width:820px){
+  html,body{height:auto}
+  main{display:block}
+  #scene{height:62vh;height:62svh;min-height:380px;position:sticky;top:0;z-index:1}
+  form{overflow:visible}
+  .outils button{padding:0 10px;font-size:15px}
+}
+@media(max-width:820px) and (max-height:620px){#scene{position:relative}}
+@media(min-width:560px) and (max-width:820px){.pdf{grid-template-columns:repeat(3,1fr)}}

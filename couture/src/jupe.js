@@ -1,0 +1,266 @@
+// Tracé d'une jupe sur mesure : devant au pli, dos avec couture milieu, ceinture droite.
+//
+// On trace d'abord une jupe droite avec ses pinces. L'évasement se fait comme à la main :
+// on ferme les pinces en pivotant sur leur pointe, ce qui ouvre le bas, puis, si on veut
+// plus d'ampleur, on écarte le patron en pivotant sur la ligne de taille.
+import {
+  IDENTITE, appliquer, bezier, boite, composer, couper, courbeTangente, croiser, decaler, dist,
+  lerp, longueur, pivot, pointA, refleter, sansBoucles, tourner, unitaire,
+} from './geom.js';
+
+export const TAILLES = { // tour de taille, tour de hanches (repères indicatifs, en cm)
+  34: [60, 86], 36: [64, 90], 38: [68, 94], 40: [72, 98], 42: [76, 102],
+  44: [80, 106], 46: [86, 112], 48: [92, 118], 50: [98, 124], 52: [104, 130],
+};
+
+export const DEFAUT = {
+  taille: 72, hanches: 98, hautHanches: 20, longueur: 60,
+  aisanceTaille: 1, aisanceHanches: 4, evasement: 12, fente: 0,
+  ceinture: 4, marge: 1, margeDos: 2, ourlet: 3,
+};
+
+export const BORNES = {
+  taille: [50, 150], hanches: [70, 170], hautHanches: [14, 28], longueur: [35, 110],
+  aisanceTaille: [0, 6], aisanceHanches: [0, 16], evasement: [0, 60], fente: [0, 40],
+  ceinture: [2, 8], marge: [0, 3], margeDos: [0, 4], ourlet: [0, 8],
+};
+
+/** Ramène des réglages quelconques dans les limites du tracé. */
+export function nettoyer(p) {
+  const r = {};
+  for (const k in DEFAUT) {
+    const v = Number(p?.[k]), [min, max] = BORNES[k];
+    r[k] = p?.[k] !== '' && p?.[k] != null && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : DEFAUT[k];
+  }
+  r.fente = Math.min(r.fente, r.longueur - r.hautHanches - 3);
+  return r;
+}
+
+const CROISURE = 3;
+const REMONTEE = 1.2; // la taille remonte vers le côté
+const PIVOTS = 6;
+
+function quart(p, dos, cote) {
+  const Hq = (p.hanches + p.aisanceHanches) / 4;
+  const Wq = (p.taille + p.aisanceTaille) / 4 + (dos ? -1 : 1);
+  const L = p.longueur, hh = p.hautHanches;
+  const y0 = dos ? 0.8 : 0;
+  let total = Hq - Wq - cote;                 // à absorber par les pinces
+  const nb = total < 0.4 ? 0 : total > 3.6 ? 2 : 1;
+  const places = nb === 2 ? (dos ? [0.36, 0.68] : [0.45, 0.74]) : [dos ? 0.5 : 0.55];
+  const long = dos ? [0.66, 0.6] : [0.48, 0.44];
+  let xw = Hq - cote;
+
+  let pinces, ferme, C, courbe, limites;
+  for (let tour = 0; tour < 12; tour++) {
+    // Pinces dressées sur la jupe droite.
+    let x = 0;
+    pinces = [];
+    for (let i = 0; i < nb; i++) {
+      const d = total / nb;
+      x = (xw - total) * places[i] + d * i + d / 2;
+      const y = y0 - (y0 + REMONTEE) * (x / xw) ** 2, l = hh * long[i];
+      pinces.push({ x, d, T: [x, y + l], angle: 2 * Math.atan(d / 2 / l) });
+    }
+    // Pinces fermées : la taille se dessine alors en une seule courbe lisse.
+    C = [IDENTITE];
+    for (const q of pinces) C.push(composer(C.at(-1), pivot(q.T, q.angle)));
+    ferme = pinces.map((q, i) => ({ ...q, Tf: appliquer(C[i], q.T), axe: tourner(C[i], unitaire(q.T, [q.x - q.d / 2, q.T[1] - hh * long[i]])) }));
+    const haut = [xw, -REMONTEE], c1 = [xw + cote * 0.45, hh * 0.35];
+    const M = C.at(-1), tc = tourner(M, unitaire(haut, c1));
+    courbe = courbeTangente([{ p: [0, y0], t: [1, 0] }, { p: appliquer(M, haut), t: [tc[1], -tc[0]] }], 80);
+    const ecart = longueur(courbe) - Wq;
+    if (Math.abs(ecart) < 0.005) break;
+    if (nb) total += ecart; else xw -= ecart;
+  }
+  // Repère où chaque pince coupe la courbe de taille.
+  for (const q of ferme) {
+    let l = 0;
+    for (let i = 1; i < courbe.length; i++) {
+      const X = croiser(courbe[i - 1], unitaire(courbe[i - 1], courbe[i]), q.Tf, q.axe);
+      const s = dist(courbe[i - 1], courbe[i]);
+      if (X && dist(X, courbe[i - 1]) <= s + 1e-6 && dist(X, courbe[i]) <= s + 1e-6) { q.s = l + dist(X, courbe[i - 1]); q.A = X; break; }
+      l += s;
+    }
+  }
+
+  // Répartition de l'évasement.
+  const a = (p.evasement * Math.PI) / 180;
+  const somme = ferme.reduce((t, q) => t + q.angle, 0);
+  const presque = ferme.length && (somme - a) * ferme[0].d / (somme / ferme.length) < 0.5 * ferme.length;
+  const fermees = !ferme.length || a >= somme || presque;
+  const ouvert = fermees ? 0 : 1 - a / somme;
+  const reste = fermees ? Math.max(0, a - somme) : 0;
+  const Lw = longueur(courbe);
+  const piv = ferme.map((q, i) => ({ s: q.s, P: q.A, pince: q, base: i }));
+  if (reste > 0) for (let i = 0; i < PIVOTS; i++) {
+    const s = (Lw * (i + 0.5)) / PIVOTS;
+    if (piv.every((o) => Math.abs(o.s - s) > 0.8)) piv.push({ s, P: pointA(courbe, s) });
+  }
+  piv.sort((u, v) => u.s - v.s);
+
+  // Bandes entre pivots : F agit sur le patron pinces fermées, C sur la jupe droite.
+  const bandes = [{ F: IDENTITE, k: 0, s0: 0 }];
+  for (const v of piv) {
+    const b = bandes.at(-1);
+    b.s1 = v.s;
+    let F = b.F, k = b.k;
+    if (reste) F = composer(F, pivot(v.P, reste / piv.length));
+    if (v.pince) { k++; if (ouvert) F = composer(F, pivot(v.pince.Tf, -v.pince.angle * ouvert)); }
+    bandes.push({ F, k, s0: v.s });
+  }
+  bandes.at(-1).s1 = Lw;
+  for (const b of bandes) {
+    b.M = composer(b.F, C[b.k]);
+    const inv = (P) => { const m = C[b.k], d = [P[0] - m.x, P[1] - m.y]; return [m.c * d[0] - m.s * d[1], m.s * d[0] + m.c * d[1]]; };
+    b.x0 = b.s0 ? inv(pointA(courbe, b.s0))[0] : 0;
+    b.x1 = b === bandes.at(-1) ? Hq : inv(pointA(courbe, b.s1))[0];
+  }
+  const M = bandes.at(-1).M;
+
+  // Ligne de taille finale, en segments séparés par les pinces encore ouvertes.
+  const tranche = (s0, s1) => couper(couper(courbe, s1)[0], s0)[1];
+  let taille;
+  const pincesFinales = [];
+  if (ouvert) {
+    taille = bandes.map((b) => tranche(b.s0, b.s1).map((q) => appliquer(b.F, q)));
+    ferme.forEach((q, i) => {
+      const A = taille[i].at(-1), B = taille[i + 1][0], T = appliquer(bandes[i].F, q.Tf);
+      // Chapeau de pince : la couture rabattue doit retomber sur la ligne de taille.
+      const versMilieu = unitaire(A, taille[i].at(-3) ?? taille[i][0]);
+      const cap = croiser(A, refleter(versMilieu, unitaire(T, A)), T, unitaire(T, lerp(A, B, 0.5))) ?? lerp(A, B, 0.5);
+      pincesFinales.push({ A, B, T, cap, profondeur: dist(A, B), longueur: dist(A, T) });
+    });
+  } else if (reste) {
+    const tg = (s) => unitaire(pointA(courbe, s - 0.05), pointA(courbe, s + 0.05));
+    const noeuds = [{ p: courbe[0], t: [1, 0] }];
+    for (const b of bandes) { const s = (b.s0 + b.s1) / 2; noeuds.push({ p: appliquer(b.F, pointA(courbe, s)), t: tourner(b.F, tg(s)) }); }
+    noeuds.push({ p: appliquer(bandes.at(-1).F, courbe.at(-1)), t: tourner(bandes.at(-1).F, tg(Lw - 0.05)) });
+    taille = [courbeTangente(noeuds, 8)];
+  } else taille = [courbe];
+
+  // Côté : courbe de hanche puis droit fil jusqu'à l'ourlet.
+  const haut = [xw, -REMONTEE];
+  const cot = [...bezier(haut, [xw + cote * 0.45, hh * 0.35], [Hq, hh * 0.6], [Hq, hh], 24), [Hq, L]].map((q) => appliquer(M, q));
+  const noeudsBas = [{ p: [0, L], t: [1, 0] }];
+  if (bandes.length > 1) for (const b of bandes) noeudsBas.push({ p: appliquer(b.M, [(b.x0 + b.x1) / 2, L]), t: tourner(b.M, [1, 0]) });
+  noeudsBas.push({ p: appliquer(M, [Hq, L]), t: tourner(M, [1, 0]) });
+  const ourlet = courbeTangente(noeudsBas, 10);
+
+  return {
+    dos, taille, pinces: pincesFinales, cote: cot, ourlet, milieu: [[0, y0], [0, L]],
+    hancheCote: appliquer(M, [Hq, hh]), longTaille: taille.reduce((s, t) => s + longueur(t), 0),
+  };
+}
+
+/** Contour de coupe : chaque bord est décalé de sa marge, l'ourlet est tracé en miroir. */
+function contourCoupe(bords) {
+  const n = bords.length, out = [];
+  const dec = bords.map((b) => decaler(b.pts, b.marge));
+  const dirFin = (q) => unitaire(q.at(-2), q.at(-1)), dirDeb = (q) => unitaire(q[0], q[1]);
+  const debut = [], fin = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, a = dec[i], b = dec[j];
+    const coin = bords[i].pts.at(-1);
+    if (bords[i].ourlet || bords[j].ourlet) {
+      const o = bords[i].ourlet ? i : j, c = bords[i].ourlet ? j : i;
+      const dO = bords[i].ourlet ? dirFin(bords[i].pts) : dirDeb(bords[j].pts);
+      const dC = c === i ? dirFin(dec[c]) : dirDeb(dec[c]);
+      const pC = c === i ? dec[c].at(-1) : dec[c][0];
+      const surBord = croiser(pC, dC, coin, dO) ?? coin;
+      const pO = o === i ? dec[o].at(-1) : dec[o][0];
+      const bas = croiser(surBord, refleter(dC, dO), pO, dO) ?? pO;
+      fin[i] = o === i ? [bas] : [surBord];
+      debut[j] = o === i ? [surBord] : [bas];
+    } else {
+      const X = croiser(a.at(-1), dirFin(a), b[0], dirDeb(b));
+      if (X && dist(X, coin) < 4 * Math.max(bords[i].marge, bords[j].marge, 0.1)) { fin[i] = [X]; debut[j] = [X]; }
+      else { fin[i] = [a.at(-1)]; debut[j] = [b[0]]; }
+    }
+  }
+  for (let i = 0; i < n; i++) out.push(...debut[i], ...dec[i].slice(1, -1), ...fin[i]);
+  return sansBoucles(out.filter((q, i) => dist(q, out[(i + 1) % out.length]) > 1e-4));
+}
+
+function pieceQuart(q, p) {
+  const taille = [];
+  q.taille.forEach((t, i) => { taille.push(...t); if (q.pinces[i]) taille.push(q.pinces[i].cap); });
+  const yHaut = q.milieu[0][1], L = p.longueur;
+  const bords = [
+    { nom: 'taille', pts: taille, marge: p.marge },
+    { nom: 'cote', pts: q.cote, marge: p.marge },
+    { nom: 'ourlet', pts: [...q.ourlet].reverse(), marge: p.ourlet, ourlet: true },
+  ];
+  if (q.dos && p.fente > 0) {
+    bords.push({ nom: 'fente', pts: [[0, L], [0, L - p.fente]], marge: 4 });
+    bords.push({ nom: 'milieu', pts: [[0, L - p.fente], [0, yHaut]], marge: p.margeDos });
+  } else bords.push({ nom: 'milieu', pts: [[0, L], [0, yHaut]], marge: q.dos ? p.margeDos : 0 });
+
+  const crans = [];
+  const cran = (pt, dir, marge, double) => crans.push({ p: pt, d: dir, l: Math.max(0.5, marge), double: !!double });
+  const u = unitaire(q.cote.at(-2), q.cote.at(-1));
+  cran(q.hancheCote, [-u[1] * -1, -u[0]], p.marge, q.dos);
+  if (q.dos) {
+    cran([0, p.hautHanches], [-1, 0], p.margeDos);
+    if (p.fente > 0) cran([0, L - p.fente], [-1, 0], p.margeDos);
+  }
+  const coupe = contourCoupe(bords);
+  const b = boite(q.cote.concat(q.ourlet));
+  const xf = Math.min(b.x1 * 0.3, 9);
+  return {
+    id: q.dos ? 'dos' : 'devant', titre: q.dos ? 'Dos' : 'Devant',
+    consigne: q.dos ? 'Couper 2 fois, en miroir' : 'Couper 1 fois au pli',
+    bords, couture: bords.flatMap((o) => o.pts), coupe, crans, pinces: q.pinces,
+    droitFil: [[xf, p.hautHanches + 5], [xf, L - 4]], pli: q.dos ? null : [[0, yHaut + 4], [0, L - 4]],
+    texte: [xf + 1.6, p.hautHanches + 8], quart: q,
+    notes: q.dos ? [`Zip jusqu’au cran (${fmt(p.hautHanches)} cm)`, ...(p.fente ? [`Fente : ${fmt(p.fente)} cm depuis l'ourlet`] : [])] : [],
+  };
+}
+
+export const fmt = (v, d = 1) => Number(v.toFixed(d)).toLocaleString('fr-FR');
+
+function pieceCeinture(p, av, ar) {
+  const h = p.ceinture * 2, l = 2 * (av + ar) + CROISURE;
+  const pts = [[0, 0], [l, 0], [l, h], [0, h]];
+  const bords = pts.map((a, i) => ({ nom: 'ceinture', pts: [a, pts[(i + 1) % 4]], marge: p.marge }));
+  const xs = [ar, ar + av, ar + 2 * av, 2 * (ar + av)];
+  return {
+    id: 'ceinture', titre: 'Ceinture', consigne: 'Couper 1 fois, entoiler', bords, couture: pts,
+    coupe: contourCoupe(bords), pinces: [], pliure: [[0, h / 2], [l, h / 2]], l, h,
+    crans: xs.flatMap((x) => [{ p: [x, 0], d: [0, -1], l: Math.max(0.5, p.marge) }, { p: [x, h], d: [0, 1], l: Math.max(0.5, p.marge) }]),
+    reperes: [[ar, 'côté'], [ar + av, 'milieu devant'], [ar + 2 * av, 'côté'], [2 * (ar + av), 'croisure']],
+    droitFil: [[l * 0.06, h * 0.3], [l * 0.2, h * 0.3]], texte: [l * 0.23, h * 0.34], notes: [],
+  };
+}
+
+export function tracerJupe(reglages) {
+  const p = nettoyer(reglages);
+  const D = (p.hanches + p.aisanceHanches - p.taille - p.aisanceTaille) / 4;
+  let cote = D > 0 ? Math.min(4, 0.42 * D) : D;
+  // Pas assez d'écart pour une vraie pince devant : tout passe dans le côté.
+  if (D - 1 - cote < 0.8) cote = D - 1;
+  const qav = quart(p, false, cote), qar = quart(p, true, cote);
+  const pieces = [pieceQuart(qav, p), pieceQuart(qar, p), pieceCeinture(p, qav.longTaille, qar.longTaille)];
+  return {
+    params: p, devant: qav, dos: qar, pieces,
+    chiffres: {
+      tourBas: 2 * (longueur(qav.ourlet) + longueur(qar.ourlet)),
+      tourTaille: 2 * (qav.longTaille + qar.longTaille),
+      ceinture: pieces[2].l,
+    },
+  };
+}
+
+/** Longueur de tissu à acheter (cm), tissu plié en deux dans la largeur ; null si la laize est trop étroite. */
+export function metrage(patron, laize) {
+  const [av, ar, ce] = patron.pieces.map((q) => boite(q.coupe));
+  const demi = laize / 2 - 1;
+  if (av.l > demi || ar.l > demi) return null;
+  const cote = av.l + ar.l + 1 <= demi;
+  let l = cote ? Math.max(av.h, ar.h) : av.h + ar.h + 1;
+  const libre = demi - (cote ? av.l + ar.l + 1 : Math.max(av.l, ar.l));
+  if (libre >= ce.h + 1) l = Math.max(l, ce.l);        // ceinture dans le sens du droit-fil
+  else if (ce.l / 2 <= demi) l += ce.h + 1;            // ceinture en travers, sur la pliure
+  else l += 2 * ce.h + 2;                              // ceinture en deux morceaux
+  return Math.ceil((l + 5) / 10) * 10;
+}
