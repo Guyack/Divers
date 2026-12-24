@@ -1,6 +1,8 @@
 // Figures du cours : SVG, lecture au doigt, réglages. Les calculs sont dans modeles.js.
 import { el } from './dom.js';
 import * as P from './modeles.js';
+import { FICHES } from './contenu.js';
+import { annee } from './moteur.js';
 
 const NS = 'http://www.w3.org/2000/svg', L = 360, G = 40, D = 12, H0 = 12, B = 36;
 function s(nom, a = {}, ...enfants) {
@@ -181,6 +183,80 @@ function penalite() {
   maj(); return [r.titreY, r.svg, legende(['s2', 'Observé'], ['s1', 'Prévision fine'], ['ref', 'Prévision lisse']), o, d.noeud];
 }
 
+// --- Précision, installation, assimilation ---
+const profilVent = (z) => 9 + 19 * (1 - Math.exp(-z / 650));
+function repli() {
+  const r = repere({ nom: 'Vitesse radiale réelle et vitesse lue', x: { min: -40, max: 40, pas: 20, titre: 'Vitesse radiale (m/s)', unite: 'm/s' }, y: hauteur({ max: 1500, pas: 300 }) }), o = valeur(), z = P.suite(50, 1500, 146), vrai = z.map((h) => [profilVent(h), h]); let lu, vm;
+  const b = reglage('Bande passante', { min: 30, max: 100, pas: 5, v: 50, dire: (v) => `${v} MHz` }, () => maj());
+  const fin = lire(r, o, () => [['réelle', vrai], ['lue', lu]], 'y', () => `Vitesse maximale mesurable : ± ${nb(vm)} m/s${vm > 27.2 ? '. Aucun repliement.' : ''}`);
+  function maj() { vm = P.bande(b.v); lu = vrai.map(([v, h]) => [P.replier(v, vm), h]); const i = lu.findIndex(([v], k) => k && Math.abs(v - lu[k - 1][0]) > vm); r.peindre(...[-vm, vm].map((v) => s('line.repere', { x1: r.X(v), x2: r.X(v), y1: H0, y2: r.h - B })), r.ligne(vrai, 'ref'), ...(i < 0 ? [r.ligne(lu)] : [r.ligne(lu.slice(0, i)), r.ligne(lu.slice(i))])); fin(); }
+  maj(); return [r.titreY, r.svg, legende(['s1', 'Vitesse lue'], ['ref', 'Vitesse réelle']), o, b.noeud];
+}
+function autocov() {
+  const r = repere({ nom: 'Autocovariance de la vitesse verticale', x: { min: 0, max: 60, pas: 15, titre: 'Décalage (s)', lu: (v) => `${nb(v, 0)} s` }, y: { min: 0, max: 1.6, pas: 0.4, d: 1, dl: 2, titre: 'Autocovariance de w (m²/s²)', unite: 'm²/s²' } }), o = valeur(), air = (t) => 0.8 * Math.exp(-((t / 38) ** 0.9)); let pts;
+  const b = reglage('Bruit de la radiale', { min: 0, max: 0.8, pas: 0.1, v: 0.6, dire: (v) => `σ = ${nb(v)} m/s` }, () => maj());
+  const fin = lire(r, o, () => [['', pts]], 'x', () => `Variance mesurée : ${nb(0.8 + b.v ** 2, 2)}. Air seul : ${nb(0.8, 2)} m²/s²`);
+  function maj() { pts = P.suite(0, 60, 31).map((t) => [t, air(t) + (t === 0 ? b.v ** 2 : 0)]); r.peindre(r.ligne(P.suite(0, 60, 61).map((t) => [t, air(t)]), 'ref'), r.points(pts, 's1', 3.5)); fin(); }
+  maj(); return [r.titreY, r.svg, legende(['s1 rond', 'Mesure'], ['ref', 'Prolongement vers zéro']), o, b.noeud];
+}
+function valid() {
+  const r = repere({ nom: 'Vent du lidar selon le vent du mât', h: 300, x: { min: 0, max: 20, pas: 5, titre: 'Mât (m/s)', d: 0 }, y: vitesse({ titre: 'Lidar (m/s)' }) }), o = valeur();
+  const g = choix('Gamme de vent', [[0, '3 à 18 m/s'], [1, '4 à 8 m/s']], 0, () => maj()), b = reglage('Biais', { min: -10, max: 10, pas: 1, v: -5, dire: (v) => `${v > 0 ? '+' : ''}${nb(v, 0)} %` }, () => maj()), d = reglage('Dispersion', { min: 0.1, max: 1, pas: 0.1, v: 0.3, dire: (v) => `σ = ${nb(v)} m/s` }, () => maj());
+  function maj() {
+    const h = P.hasard(42), [a, c] = g.v ? [4, 8] : [3, 18], pts = Array.from({ length: 120 }, () => { const x = a + (c - a) * h(); return [x, Math.max(0, x * (1 + b.v / 100) + d.v * P.normale(h))]; }), m = P.regression(pts);
+    r.peindre(r.ligne([[0, 0], [20, 20]], 'ref'), r.points(pts, 's1', 2.6)); o.textContent = `R² : ${nb(m.r2, 3)}. Écart moyen : ${m.biais > 0 ? '+' : ''}${nb(m.biais)} %`;
+  }
+  maj(); return [r.titreY, r.svg, legende(['s1 rond', 'Moyennes de 10 min'], ['ref', 'Égalité']), o, g.noeud, b.noeud, d.noeud];
+}
+function rafales() {
+  const r = champ({ nom: 'Vent horizontal au passage d’un front de rafales', h: 230, x: { min: -10, max: 40, pas: 10, titre: 'Minutes après le passage' }, y: { min: 0, max: 2000, pas: 500, titre: 'Hauteur (m)' }, nx: 75, ny: 50, f: P.frontRafales, couleur: fort });
+  return [r.titreY, r.svg, echelle(fort, P.suite(2, 22, 21), 'Vent (m/s)'), lireChamp(r, P.frontRafales, (t, z, v) => `${nb(t, 0)} min, ${nb(z, 0)} m : ${nb(v, 0)} m/s`, 'Touche le schéma pour lire une valeur.')];
+}
+const fort = (v) => unique(1 + ((v - 2) / 20) * 12);
+function analyse() {
+  const r = repere({ nom: 'Densités de probabilité de l’ébauche, de l’observation et de l’analyse', x: { min: 2, max: 20, pas: 3, titre: 'Vent à 200 m (m/s)' }, y: { min: 0, max: 0.8, pas: 0.2, d: 1, titre: 'Densité de probabilité' } }), o = valeur(), x = P.suite(2, 20, 181);
+  const b = reglage('Erreur de l’ébauche', { min: 0.6, max: 3, pas: 0.2, v: 2, dire: (v) => `σ = ${nb(v)} m/s` }, () => maj()), y = reglage('Erreur d’observation', { min: 0.6, max: 3, pas: 0.2, v: 1, dire: (v) => `σ = ${nb(v)} m/s` }, () => maj());
+  const g = (m, e) => x.map((v) => [v, Math.exp(-0.5 * ((v - m) / e) ** 2) / (e * Math.sqrt(2 * Math.PI))]);
+  function maj() { const [a, e, k] = P.analyser(9, b.v, 13, y.v); r.peindre(r.ligne(g(9, b.v), 'ref'), r.ligne(g(13, y.v), 's2'), r.ligne(g(a, e))); o.textContent = `Analyse : ${nb(a)} m/s, σ = ${nb(e)} m/s. Poids de l’observation : ${nb(k * 100, 0)} %`; }
+  maj(); return [r.titreY, r.svg, legende(['s1', 'Analyse'], ['s2', 'Observation'], ['ref', 'Ébauche']), o, b.noeud, y.noeud];
+}
+
+// --- Autres cours ---
+function frise(a, b, periodes) {
+  const ev = FICHES.filter((f) => f.an != null && f.an >= a && f.an <= b), etages = [], h0 = 26, X = (v) => 8 + ((v - a) / (b - a)) * (L - 16);
+  // Chaque période prend la première ligne où sa barre et son nom tiennent sans rien toucher.
+  const barres = periodes.map(([nom, d, f]) => {
+    const x = X(Math.max(a, d)), w = Math.max(3, X(Math.min(b, f)) - x - 2), t = nom.length * 6.6 + 4, cote = t < w ? 'milieu' : x + w + 5 + t < L ? 'droite' : 'gauche';
+    const g = cote === 'gauche' ? x - 5 - t : x, dr = cote === 'droite' ? x + w + 5 + t : x + w;
+    let n = etages.findIndex((l) => l.every(([u, v]) => dr < u || g > v)); if (n < 0) n = etages.push([]) - 1;
+    etages[n].push([g, dr]); return { nom, x, w, cote, y: 8 + n * h0 };
+  });
+  const base = 14 + etages.length * h0 + 24, svg = s('svg.graphe.frise-figure', { viewBox: `0 0 ${L} ${base + 34}`, role: 'img', 'aria-label': 'Frise chronologique' }), curseur = s('g');
+  for (const { nom, x, w, cote, y } of barres) svg.append(s('rect.periode', { x, y, width: w, height: 20, rx: 2 }), s('text.nom-periode', cote === 'milieu' ? { x: x + w / 2, y: y + 14, 'text-anchor': 'middle' } : cote === 'droite' ? { x: x + w + 5, y: y + 14 } : { x: x - 5, y: y + 14, 'text-anchor': 'end' }, nom));
+  svg.append(s('line.base', { x1: 8, x2: L - 8, y1: base, y2: base }));
+  const u = [1000, 500, 250, 100, 50, 25, 20, 10].find((k) => (b - a) / k >= 3) ?? 10;
+  for (let v = Math.ceil(a / u) * u; v <= b; v += u) svg.append(s('text', { x: Math.min(L - 16, Math.max(16, X(v))), y: base + 24, 'text-anchor': 'middle' }, v < 0 ? `−${-v}` : String(v)));
+  for (const f of ev) svg.append(s('circle.repere-date', { cx: X(f.an), cy: base, r: 3.5 }));
+  svg.append(curseur);
+  const o = el('div.evenement', { role: 'status' }), montrer = (i) => { const f = ev[i]; curseur.replaceChildren(s('circle.point.s1', { cx: X(f.an), cy: base, r: 7 })); o.replaceChildren(el('b', null, `${annee(f)} : ${f.s}`), el('p', null, f.x)); };
+  const c = reglage('Événement', { min: 0, max: ev.length - 1, pas: 1, v: Math.floor(ev.length / 2), dire: (i) => `${i + 1} sur ${ev.length}` }, () => montrer(c.v)), champ = c.noeud.querySelector('input');
+  svg.addEventListener('pointerdown', (e) => { const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) * L) / r.width; champ.value = String(ev.reduce((m, f, i) => (Math.abs(X(f.an) - x) < Math.abs(X(ev[m].an) - x) ? i : m), 0)); champ.dispatchEvent(new Event('input')); });
+  montrer(c.v); return [svg, c.noeud, o];
+}
+function courbe() {
+  const r = repere({ nom: 'Forme de courbe à décrire', h: 190, x: { min: 0, max: 24, pas: 6, titre: 'Time (h)' }, y: { min: 0, max: 20, pas: 5, titre: 'Wind speed (m/s)' } }), o = el('div.evenement', { role: 'status' });
+  const F = {
+    palier: ['Palier', (t) => 5 + 8 * Math.min(1, t / 10), null, ['Wind speed rose steadily to 13 m/s, then ', 'levelled off', '.'], 'Hausse régulière, puis palier. Levelled off : s’est stabilisé.'],
+    chute: ['Chute', (t) => 14 - 10 / (1 + Math.exp(-(t - 13) * 2.2)), null, ['Wind speed ', 'plunged by', ' 10 m/s around 13:00.'], 'Baisse forte et rapide. By donne l’écart.'],
+    oscille: ['Oscillation', (t) => 10 + 2.5 * Math.sin(t * 1.3), null, ['Wind speed ', 'fluctuated around', ' 10 m/s throughout the day.'], 'Variations sans tendance autour d’une valeur.'],
+    pic: ['Pic', (t) => 6 + 10 * P.cloche(t, 15, 2.2), null, ['Wind speed ', 'peaked at', ' 16 m/s at 15:00 before easing.'], 'Peak at donne la valeur du maximum.'],
+    retard: ['Retard', (t) => 6 + 9 * P.cloche(t, 14, 3), (t) => 6 + 9 * P.cloche(t, 11, 3), ['The model (solid) ', 'lags the observations by', ' three hours.'], 'Le modèle suit avec retard. By donne la durée.'],
+  };
+  const c = choix('Forme', Object.entries(F).map(([k, v]) => [k, v[0]]), 'palier', () => maj());
+  function maj() { const [, f, g, p, x] = F[c.v], t = P.suite(0, 24, 121); r.peindre(...(g ? [r.ligne(t.map((v) => [v, g(v)]), 'ref')] : []), r.ligne(t.map((v) => [v, f(v)]))); o.replaceChildren(el('p.phrase-en', { lang: 'en' }, p[0], el('mark', null, p[1]), p[2]), el('p', null, x)); }
+  maj(); return [r.titreY, r.svg, c.noeud, o];
+}
+
 // --- Études de cas ---
 const repos = () => 'Touche la courbe pour lire une valeur.';
 const ech = (p, k) => p.filter((_, i) => i % k === 0);
@@ -211,6 +287,17 @@ const CASFIG = {
     return [r.titreY, r.svg, tableau(['Hauteur', 'Direction', 'Vent (m/s)'], n.map(([z, d, v]) => [`${z} m`, `${d}°`, nb(v)]))];
   },
   'c-rhi': rhi,
+  'c-repli': () => {
+    const n = P.hasard(8), z = P.suite(100, 1600, 76), v = z.map((h) => [P.replier(6 + 19.5 * (1 - Math.exp(-h / 790)) + 0.25 * P.normale(n), 19.4), h]), k = v.findIndex(([a]) => a < 0), r = repere({ nom: 'Vitesse radiale lue selon la hauteur', h: 260, x: { min: -20, max: 20, pas: 10, titre: 'Vitesse radiale (m/s), positive en éloignement', unite: 'm/s' }, y: hauteur({ max: 1600, pas: 400 }) }), o = valeur();
+    const net = v.map(([a, h], i) => [i >= k && a > 0 ? a - 38.8 : a, h]);
+    r.peindre(s('line.repere', { x1: r.X(0), x2: r.X(0), y1: H0, y2: r.h - B }), r.ligne(net.slice(0, k)), r.ligne(net.slice(k))); lire(r, o, () => [['', net]], 'y', repos)();
+    return [r.titreY, r.svg, o, tableau(['Hauteur', 'Radiale (m/s)'], ech(net, 6).map((p) => [`${nb(p[1], 0)} m`, nb(p[0])]))];
+  },
+  'c-calage': () => {
+    const n = P.hasard(17), p = P.suite(0, 350, 36).map((d) => [d, 0.17 * Math.sin(P.rad(d - 40)) + 0.018 * P.normale(n)]), r = repere({ nom: 'Vitesse verticale moyenne selon la direction du vent', x: { min: 0, max: 360, pas: 90, titre: 'Direction du vent (°)', lu: (v) => `${nb(v, 0)}°`, texte: (v) => `${v}°` }, y: { min: -0.3, max: 0.3, pas: 0.1, d: 1, dl: 2, titre: 'w moyen pour 10 m/s (m/s)', unite: 'm/s' } }), o = valeur();
+    r.peindre(s('line.repere', { x1: G, x2: L - D, y1: r.Y(0), y2: r.Y(0) }), r.points(p)); lire(r, o, () => [['', p]], 'x', () => 'Touche un point pour lire une valeur.')();
+    return [r.titreY, r.svg, o, tableau(['Direction', 'w (m/s)'], ech(p, 3).map((v) => [`${nb(v[0], 0)}°`, nb(v[1], 2)]))];
+  },
   'c-cnr': () => {
     const z = P.suite(100, 2400, 116), h = P.hasard(4), b = () => 0.35 * P.normale(h), bas = (v) => Math.max(-29 + b(), v), f = deux({ nom: 'Profils de CNR, veille et jour', h: 260, x: { min: -30, max: -5, pas: 5, titre: 'CNR (dB)', unite: 'dB' }, y: hauteur({ max: 2400, pas: 400 }) }, ['jour', z.map((q) => [bas(-12 - q / 300 - 15 / (1 + Math.exp((900 - q) / 45)) + b()), q]), 0, 'Après le front'], ['veille', z.map((q) => [bas(-10 - q / 260 - 9 / (1 + Math.exp((2050 - q) / 70)) + b()), q]), 'ref', 'Veille'], 'y', ['Hauteur', 'Après (dB)', 'Veille (dB)'], 10);
     f.r.marques.prepend(s('line.repere', { x1: f.r.X(-23), x2: f.r.X(-23), y1: H0, y2: f.r.h - B }), f.r.note(-23, 2280, 'seuil', { dx: -5, 'text-anchor': 'end' })); return f.noeuds;
@@ -226,5 +313,5 @@ const CASFIG = {
     return [r.titreY, r.svg, o, tableau(['Distance', 'Vent de face (m/s)'], ech(p, 5).map((v) => [`${nb(v[0])} km`, nb(v[1])]))];
   },
 };
-export const FIGURES = { geo, journee, profil, moyenne, doppler, porte, vad, relief: reliefFig, inertie, hodo, rhi, penalite, ...CASFIG };
-export const figure = (nom, texte) => el('figure.fig', null, FIGURES[nom](), texte && el('figcaption', null, texte));
+export const FIGURES = { geo, journee, profil, moyenne, doppler, porte, vad, relief: reliefFig, inertie, hodo, rhi, penalite, repli, autocov, valid, rafales, analyse, frise, courbe, ...CASFIG };
+export const figure = (nom, texte, ...args) => el('figure.fig', null, FIGURES[nom](...args), texte && el('figcaption', null, texte));

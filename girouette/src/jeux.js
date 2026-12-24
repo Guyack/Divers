@@ -23,7 +23,7 @@ function rafale(hote, p) {
     const boutons = q.choix.map((c) => el('button', { onclick: (e) => {
       if (gele) return; gele = true; faits++;
       const ok = c === q.bonne; if (ok) bons++;
-      boutons.forEach((b) => { if (b.textContent === q.bonne) b.classList.add('bon'); });
+      boutons.forEach((b, i) => { if (q.choix[i] === q.bonne) b.classList.add('bon'); });
       if (!ok) e.currentTarget.classList.add('mauvais');
       p.repondre(f, ok);
       setTimeout(() => { if (!p.fini()) poser(); }, ok ? 380 : 1900);
@@ -159,9 +159,9 @@ function isobares(hote, p) {
     const svg = s('svg', { viewBox: '0 0 100 100', role: 'img', 'aria-label': 'Symbole de vent à une station' }, s('path', { class: 'iso', d: 'M50 6V94M6 50H94' }), s('text', { x: 54, y: 7 }, 'N'),
       s('path', { d: trace, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.3 }), s('path', { d: pleins, fill: 'currentColor' }), s('circle', { class: 'pt', cx: 50, cy: 50, r: 3 }));
     const nom = (k, w) => `${M.CAPS[(k + 8) % 8]}, ${w} nœuds`.replace(/^./, (c) => c.toUpperCase()), w = v + (v % 10 ? 5 : -5), bonne = nom(cap, v), bas = el('div.bas');
-    const boutons = M.melanger([bonne, nom(cap + 4, v), nom(cap, w), nom(cap + 4, w)]).map((t) => el('button', { onclick: (e) => {
+    const propositions = M.melanger([bonne, nom(cap + 4, v), nom(cap, w), nom(cap + 4, w)]), boutons = propositions.map((t) => el('button', { onclick: (e) => {
       const ok = t === bonne; if (ok) bons++; i++;
-      for (const b of boutons) { b.disabled = true; if (b.textContent === bonne) b.classList.add('bon'); } if (!ok) e.currentTarget.classList.add('mauvais');
+      for (const [k, b] of boutons.entries()) { b.disabled = true; if (propositions[k] === bonne) b.classList.add('bon'); } if (!ok) e.currentTarget.classList.add('mauvais');
       p.repondre(fiche('vq-barbule'), ok); p.avancer(i / types.length, bons);
       bas.replaceChildren(retour(ok, ok ? 'Exact.' : 'Non.', 'La hampe pointe vers l’origine du vent. Fanion : 50 nœuds, grande barbule : 10, petite : 5.'), suite(i < types.length ? jouer : () => p.fin(bons, types.length), i >= types.length));
       bas.scrollIntoView({ block: 'nearest' });
@@ -236,7 +236,7 @@ function motJuste(hote, p) {
     const form = el('form.saisie', { onsubmit: (e) => {
       e.preventDefault(); if (fini) return;
       const v = M.saisie(champ.value), base = M.saisie(f.t).replace(/^(to|an?) /, ''); if (!v) return champ.focus();
-      if (v === M.saisie(mot)) return conclure(!essais && montre === 1);
+      if (v === M.saisie(mot) || f.aussi?.some((a) => M.saisie(a) === v)) return conclure(!essais && montre === 1);
       if (v.replace(/^(to|an?) /, '') === base) { avis.textContent = 'C’est le bon mot, mais pas la bonne forme pour cette phrase.'; champ.select(); return; }
       if (++essais > 1) return conclure(false);
       avis.textContent = 'Non. Encore un essai.'; champ.select();

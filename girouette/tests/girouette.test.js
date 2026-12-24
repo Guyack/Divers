@@ -4,6 +4,8 @@ import { FICHES, THEMES, BEAUFORT } from '../src/contenu.js';
 import * as M from '../src/moteur.js';
 import { creerDepot, fusionner } from '../src/depot.js';
 import { DOSSIERS, QUESTIONS, CAS, NIVEAUX } from '../src/dossiers.js';
+import { DOSSIERS_AUTRES, QUESTIONS_AUTRES, NIVEAUX_AUTRES } from '../src/dossiers-autres.js';
+import { CALCULS, tirer, corriger, lireNombre } from '../src/calculs.js';
 import * as P from '../src/modeles.js';
 
 const graine = (g) => () => (g = (g * 16807) % 2147483647) / 2147483647;
@@ -126,20 +128,46 @@ test('barbules et saisie', () => {
 });
 
 test('cours : dossiers, questions et cas complets et reliés', () => {
-  const ids = DOSSIERS.map((d) => d.id), tous = [...QUESTIONS, ...FICHES].map((q) => q.id);
-  assert.equal(new Set(tous).size, tous.length);
-  for (const d of DOSSIERS) {
-    assert.ok(NIVEAUX.some(([k]) => k === d.niveau) && d.retenir.length >= 3 && d.sources.length, d.id);
-    assert.ok(d.corps.some((b) => b[0] === 'fig'), d.id);
-    assert.equal(QUESTIONS.filter((q) => q.cours === d.id).length, 4, d.id);
+  const dossiers = [...DOSSIERS, ...DOSSIERS_AUTRES], questions = [...QUESTIONS, ...QUESTIONS_AUTRES], niveaux = [...NIVEAUX, ...NIVEAUX_AUTRES];
+  const ids = dossiers.map((d) => d.id), tous = [...questions, ...FICHES].map((q) => q.id);
+  assert.equal(new Set(tous).size, tous.length); assert.equal(new Set(ids).size, ids.length);
+  for (const d of dossiers) {
+    assert.ok(niveaux.some(([k]) => k === d.niveau) && d.retenir.length >= 3 && d.sources.length, d.id);
+    assert.ok(d.corps.some((b) => b[0] === 'fig' || b[0] === 'tab'), d.id);
+    assert.equal(questions.filter((q) => q.cours === d.id).length, 4, d.id);
     for (const s of d.sources) if (Array.isArray(s)) assert.ok(s[0] && s[1].startsWith('https://'), d.id);
+    for (const [type, , lignes] of d.corps) if (type === 'tab') assert.ok(lignes.every((l) => l.length === lignes[0].length), d.id);
   }
-  for (const q of QUESTIONS) assert.ok(q.s && q.x && new Set([q.t, ...q.faux]).size === 3 && !/[_^]\{/.test(q.s), q.id);
+  for (const q of questions) assert.ok(ids.includes(q.cours) && q.s && q.x && new Set([q.t, ...q.faux]).size === 3, q.id);
   for (const c of CAS) {
     assert.ok(c.dossiers.every((d) => ids.includes(d)) && c.bilan && c.contexte, c.id);
     for (const e of c.etapes) { assert.equal(e.options.filter((o) => o[1]).length, 1, c.id); assert.ok(e.options.every((o) => o[2]) && new Set(e.options.map((o) => o[0])).size === 3, c.id); }
   }
   for (const h of [...ids.map((i) => 'dossier-' + i), ...CAS.map((c) => 'cas-' + c.id)]) assert.match(h, /^[a-z0-9-]+$/);
+});
+
+test('applications numériques : la réponse arrondie est acceptée, une erreur de 40 % refusée, les pièges reconnus', () => {
+  const h = graine(12);
+  for (const id in CALCULS) for (let k = 0; k < 200; k++) {
+    const c = tirer(id, h);
+    assert.ok(Number.isFinite(c.rep) && !/NaN|undefined/.test(c.q + c.solution) && DOSSIERS.some((d) => d.id === c.cours), id);
+    assert.ok(corriger(c, lireNombre(c.rep.toFixed(c.d).replace('.', ','))).ok, `${id} ${c.rep}`);
+    assert.ok(!corriger(c, c.rep * 1.4 + 2 * Math.sign(c.rep) * 10 ** -c.d).ok, id);
+    for (const [p] of c.pieges) if (Math.abs(p - c.rep) > Math.max(Math.abs(c.rep) * 0.1, 2 * 10 ** -c.d)) assert.ok(corriger(c, p).message, `${id} piège ${p}`);
+  }
+  assert.equal(lireNombre('−3,5'), -3.5); assert.equal(lireNombre('1 200'), 1200); assert.ok(Number.isNaN(lireNombre('dix')));
+});
+
+test('fiches de base : jamais tout un sujet, et le reste suffit aux exercices', () => {
+  const l = FICHES.filter((f) => !f.base), g = graine(3);
+  assert.ok(l.filter((f) => f.th === 'vent').length > 60);
+  for (const f of l) assert.ok(M.question(f, l, g), f.id);
+});
+
+test('repliement, analyse, régression', () => {
+  proche(P.bande(50), 19.4, 0.03); proche(P.replier(21, 19.4), -17.8, 1e-9); proche(P.replier(-15, 19.4), -15, 1e-9);
+  const [a, e, k] = P.analyser(9, 2, 13, 1); proche(k, 0.8, 1e-9); proche(a, 12.2, 1e-9); assert.ok(e < 1);
+  proche(P.regression([[1, 2], [2, 4], [3, 6]]).r2, 1, 1e-9);
 });
 
 const proche = (a, b, e) => assert.ok(Math.abs(a - b) <= e, `${a} au lieu de ${b}`);

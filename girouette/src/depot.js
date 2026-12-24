@@ -47,6 +47,11 @@ export function creerDepot(stock = globalThis.localStorage) {
       sauver();
       return record;
     },
+    /** Note une activité du jour qui n'est pas un exercice : lecture, revision, calculs. */
+    marquer(type) {
+      const d = jour(); if (Object.values(progres.jours[d] ?? {}).includes(type)) return;
+      progres.jours[d] = { ...progres.jours[d], [Date.now().toString(36) + Math.random().toString(36).slice(2, 5)]: type }; sauver();
+    },
     mettre(d) {
       const id = d.id ?? 'f-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       const f = nettoyerFiche({ ...d, id, maj: Date.now() });

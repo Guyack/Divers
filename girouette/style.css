@@ -152,3 +152,15 @@ sub,sup{font-size:.72em;line-height:0}
 .echelle div{display:flex;height:9px}.echelle i{flex:1}.echelle p{display:flex;justify-content:space-between;font-size:13px;color:var(--doux);margin-top:3px}
 .valeurs summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--doux);font-size:15px;text-decoration:underline;text-underline-offset:3px}
 .valeurs table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}.valeurs th,.valeurs td{text-align:end;padding:7px 0 7px 12px;border-bottom:1px solid var(--trait)}.valeurs th{font-weight:600}.valeurs :is(th,td):first-child{text-align:start;padding-left:0}
+.lecture em{font-style:italic}
+.puces a{border-bottom:2px solid transparent;padding:6px 0;min-height:44px;display:inline-flex;align-items:center;color:var(--doux)!important;font-weight:500;text-decoration:none!important}.puces a[aria-current]{color:var(--encre)!important;border-bottom-color:var(--accent);font-weight:600}
+.lecture>.puces{margin-top:-14px}
+.jeux .premier{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:5px}
+.fiches h2{font-size:22px;padding:28px 0 6px;border-bottom:1px solid var(--encre)}.fiches h2:first-child{padding-top:12px}
+.choix button,.paires button{text-wrap:pretty}
+.tableau table{border-collapse:collapse;width:100%;font-size:16px;line-height:1.4}.tableau th{text-align:start;font-weight:600;border-bottom:1px solid var(--encre);padding:6px 14px 6px 0;font-size:15px}.tableau td{vertical-align:top;padding:9px 14px 9px 0;border-bottom:1px solid var(--trait)}.tableau :is(td,th):last-child{padding-right:0}
+.calcul>p{margin-bottom:12px}.calcul .saisie label{font-weight:500;font-size:15px}.calcul [role=status]{display:grid;gap:12px;margin-top:12px}.calcul [role=status] .retour{margin-top:0}.calcul input:disabled{opacity:1;color:var(--doux)}
+.non-ferme{color:var(--accent);font-weight:500}
+.periode{fill:var(--creux);stroke:var(--trait)}.graphe .nom-periode{fill:var(--encre);font-weight:500}.frise-figure .base{stroke:var(--doux)}.repere-date{fill:var(--doux);stroke:var(--fond);stroke-width:1}
+.evenement{min-height:7.5em}.evenement b{font:500 20px/1.3 Newsreader,Georgia,serif}.evenement p{margin-top:4px}.evenement mark{background:none;color:inherit;font-weight:600;text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}.phrase-en{font:400 20px/1.4 Newsreader,Georgia,serif}
+.legende .s1.rond{background:var(--s1)}

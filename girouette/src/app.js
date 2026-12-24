@@ -8,47 +8,62 @@ import { creerCours } from './cours.js';
 
 const $ = (id) => document.getElementById(id), page = $('page'), fenetre = $('fenetre');
 let stock; try { stock = localStorage; } catch { /* stockage refusé */ }
-const depot = creerDepot(stock), cours = creerCours(depot, page);
-const toutes = () => [...FICHES, ...depot.fiches()];
+const depot = creerDepot(stock), cours = creerCours(depot, page, () => posables());
+const toutes = () => [...FICHES, ...depot.fiches()], posables = () => toutes().filter((f) => !f.base);
 const faitesLe = (d) => Object.values(depot.progres.jours[d] ?? {});
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 let sujet = 'tout', partie = 0, voix = null;
 const filtre = { th: 'tout', texte: '' };
 
-// --- Accueil ---
+// --- Aujourd'hui ---
+const exercicesFaits = () => faitesLe(M.jour()).filter((j) => JEUX[j]);
 function prochain() {
-  const faits = faitesLe(M.jour()), prog = M.programme(M.jour());
+  const faits = exercicesFaits(), prog = M.programme(M.jour());
   return prog.find((j) => !faits.includes(j)) ?? prog[Math.floor(Math.random() * prog.length)];
 }
 function resume() {
-  const n = new Set(faitesLe(M.jour())).size, s = M.serie(depot.progres.jours, M.jour()), du = toutes().filter((f) => depot.progres.mem[f.id]?.du <= M.jour()).length;
-  return [n ? `${pluriel(n, 'exercice')} sur 6 aujourd’hui` : null, s > 1 ? `${s} jours de suite` : null, du ? `${pluriel(du, 'fiche')} à revoir` : null].filter(Boolean).join(', ') || 'Le vent, l’anglais, l’histoire. Quelques minutes par jour.';
+  const s = M.serie(depot.progres.jours, M.jour()), n = plan().filter((x) => !x.fait).length;
+  if (!Object.keys(depot.progres.jours).length) return 'Le vent, l’anglais, l’histoire.';
+  return [s > 1 && `${s} jours de suite`, n ? `${pluriel(n, 'étape')} aujourd’hui` : 'programme du jour terminé'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
 }
+/** Le programme du jour : revoir ce qui est dû, lire, calculer, s'exercer. */
+function plan() {
+  const faits = faitesLe(M.jour()), du = cours.dues().length, d = cours.prochain(), j = prochain(), ex = exercicesFaits().length;
+  return [
+    (du > 0 || faits.includes('revision')) && { nom: 'Révision', hash: 'controle', texte: du ? `${pluriel(du, 'question')} à revoir` : 'Tout est revu', fait: !du },
+    d && { nom: d.titre, hash: `dossier-${d.id}`, texte: `Dossier. ${d.but}`, fait: faits.includes('lecture') },
+    { nom: 'Applications numériques', hash: 'calculs', texte: 'Trois calculs sur le vent et le lidar', fait: faits.includes('calculs') },
+    { nom: JEUX[j].nom, clic: () => lancer(j, 'tout'), texte: `Exercice. ${JEUX[j].but}`, fait: ex > 0 },
+  ].filter(Boolean);
+}
+const rangee = (x, premier) => el('li', null, el(x.clic ? 'button' : 'a', x.clic ? { onclick: x.clic } : { href: '#' + x.hash }, el(premier ? 'b.premier' : 'b', null, x.nom), el(x.fait ? 'small.fait' : 'small', null, x.fait ? 'Fait' : ''), el('span', null, x.texte)));
+function etapes() { const p = plan(), i = p.findIndex((x) => !x.fait); return p.map((x, k) => rangee(x, k === i)); }
 function accueil() {
-  const j = prochain(), faits = faitesLe(M.jour()), ordre = M.programme(M.jour());
+  const p = plan(), x = p.find((e) => !e.fait) ?? p.at(-1), faits = exercicesFaits();
+  const vers = `${Object.keys(depot.progres.jours).length ? 'Continuer' : 'Commencer'} : ${x.nom}`;
   page.replaceChildren(
     el('div.ouverture', null, sceneVents(M.jour()), el('div.large', null, el('h1', null, 'Girouette'), el('p', { id: 'resume' }, resume()))),
-    el('div.large', { style: 'padding-top:20px' }, el('button.principal', { style: 'width:100%', onclick: () => lancer(j, 'tout') }, `${faits.length ? 'Continuer' : 'Commencer'} : ${JEUX[j].nom}`)),
-    el('section.large', null, el('h2', null, 'Cours : le vent'), el('ul.jeux', null, el('li', null, el('a', { href: `#${cours.prochain() ? `dossier-${cours.prochain().id}` : 'cours'}` }, el('b', null, cours.prochain()?.titre ?? 'Reprendre le cours'), el('small', null, cours.prochain() ? 'À lire' : ''), el('span', null, cours.prochain()?.but ?? 'Tous les dossiers sont faits'))),
-      el('li', null, el('a', { href: '#cours' }, el('b', null, 'Dossiers et études de cas'), el('small'), el('span', null, cours.avance()))))),
-    el('section.large', null, el('h2', null, 'Exercices'), el('ul.jeux', null, ordre.map((id) => {
+    el('div.large', { style: 'padding-top:20px' }, x.clic ? el('button.principal', { style: 'width:100%', onclick: x.clic }, vers) : el('a.principal', { href: '#' + x.hash }, vers)),
+    el('section.large', null, el('h2', null, 'Aujourd’hui'), el('ul.jeux', { id: 'plan' }, etapes())),
+    el('section.large', null, el('h2', null, 'Tous les exercices'), el('ul.jeux', null, M.programme(M.jour()).map((id) => {
       const g = JEUX[id], r = depot.progres.records[id];
       return el('li', null, el('button', { onclick: () => (g.sujet ? choisirSujet(id) : lancer(id, 'tout')) }, el('b', null, g.nom), faits.includes(id) ? el('small.fait', null, 'Fait') : el('small', null, r > 0 ? `Record ${r}` : ''), el('span', null, g.but)));
     }))),
     el('section.large', null, el('h2', null, 'Progression'), el('ul.sujets', { id: 'sujets' }, sujets())),
-    el('p.large.doux.fin-page', null, 'Une fiche est acquise après trois bonnes réponses, à des jours différents.'),
+    el('p.large.doux.fin-page', null, 'Une question ou une fiche est acquise après trois bonnes réponses, à des jours différents.'),
   );
 }
 function sujets() {
   return Object.entries(THEMES).map(([th, t]) => {
-    const l = toutes().filter((f) => f.th === th); if (!l.length) return null;
-    const n = l.filter((f) => depot.progres.mem[f.id]?.n >= M.ACQUIS).length, vues = l.filter((f) => depot.progres.mem[f.id]).length;
-    return el('li', null, el('div', null, el('h3', null, t.nom), el('span', null, vues ? `${pluriel(n, 'acquise')} sur ${l.length}, ${pluriel(vues, 'vue')}` : pluriel(l.length, 'fiche'))),
-      el('div.barre', null, el('i.vues', { style: `width:${(100 * vues) / l.length}%` }), el('i', { style: `width:${(100 * n) / l.length}%` })));
+    const l = posables().filter((f) => f.th === th); if (!l.length) return null;
+    const [a, b, c] = cours.COURS[th] ? cours.acquises(th) : [0, 0, 0], total = l.length + c;
+    const n = a + l.filter((f) => depot.progres.mem[f.id]?.n >= M.ACQUIS).length, vues = b + l.filter((f) => depot.progres.mem[f.id]).length;
+    return el('li', null, el('div', null, el('h3', null, t.nom), el('span', null, vues ? `${pluriel(n, 'acquise')} sur ${total}, ${pluriel(vues, 'vue')}` : `${total} questions et fiches`)),
+      el('div.barre', null, el('i.vues', { style: `width:${(100 * vues) / total}%` }), el('i', { style: `width:${(100 * n) / total}%` })));
   }).filter(Boolean);
 }
 function choisirSujet(id) {
-  const possibles = Object.entries(THEMES).filter(([th]) => toutes().filter((f) => f.th === th).length >= 4);
+  const possibles = Object.entries(THEMES).filter(([th]) => posables().filter((f) => f.th === th).length >= 4);
   const b = (th, nom) => el('button', { onclick: () => { fenetre.close(); lancer(id, th); } }, nom);
   fenetre.replaceChildren(el('div', null, el('h2', null, JEUX[id].nom), b('tout', 'Tous les sujets'), possibles.map(([th, t]) => b(th, t.nom)), el('button.discret', { onclick: () => fenetre.close() }, 'Annuler')));
   fenetre.showModal();
@@ -65,16 +80,16 @@ function jouer(id) {
   const cadre = el('div.jeu', null, el('header', null, el('button', { onclick: () => { location.hash = 'jouer'; } }, 'Quitter'), el('div.barre', null, jauge), compte), plateau);
   page.replaceChildren(cadre);
   let clos = false;
-  const fiches = toutes().filter((f) => sujet === 'tout' || f.th === sujet);
+  const fiches = posables().filter((f) => sujet === 'tout' || f.th === sujet);
   g.jouer(plateau, {
-    fiches, toutes: toutes(), memoire: depot.progres.mem, auj: M.jour(), voix,
+    fiches, toutes: posables(), memoire: depot.progres.mem, auj: M.jour(), voix,
     fini: () => clos || numero !== partie,
     repondre: (f, ok) => { depot.noter(f.id, ok); if (!ok) rates.set(f.id, f); },
     avancer: (part, score) => { jauge.style.width = `${100 * part}%`; compte.textContent = score; },
     fin: (score, total, unite = 'bonnes réponses') => {
       if (clos || numero !== partie) return; clos = true;
       if (!total) { avis('Aucune réponse : l’exercice n’est pas compté.'); location.hash = 'jouer'; return; }
-      const record = depot.partie(id, score), suivant = prochain(), reste = M.programme(M.jour()).some((j) => !faitesLe(M.jour()).includes(j));
+      const record = depot.partie(id, score), suivant = prochain(), reste = M.programme(M.jour()).some((j) => !exercicesFaits().includes(j));
       cadre.replaceChildren(el('div.bilan', null,
         el('div', null, el('p.doux', null, g.nom), el('p.total', null, `${score} / ${total}`), el('p.doux', null, record && score > 0 ? `${unite}, meilleur résultat à ce jour` : unite)),
         el('div.rangee', null, el('button.principal', { onclick: () => lancer(suivant, 'tout') }, `${reste ? 'Suite' : 'Continuer'} : ${JEUX[suivant].nom}`), el('button', { onclick: () => jouer(id) }, 'Refaire'), el('button', { onclick: () => { location.hash = 'jouer'; } }, 'Accueil')),
@@ -99,12 +114,17 @@ const simple = (t) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').re
 function lister(hote) {
   const mots = simple(filtre.texte).split(/\s+/).filter(Boolean);
   const l = [...depot.fiches().sort((a, b) => b.maj - a.maj), ...FICHES].filter((f) => (filtre.th === 'tout' || f.th === filtre.th) && mots.every((m) => simple([M.reponse(f), f.s, f.x, f.ex ?? ''].join(' ')).includes(m)));
+  const groupe = (f) => (f.perso ? 'Mes fiches' : f.base ? 'Vent : vocabulaire de base' : f.th === 'vent' ? (f.force != null ? 'Vent : échelle de Beaufort' : f.id.startsWith('v-m-') ? 'Vent : lidar et prévision' : 'Vent : phénomènes et mécanismes') : f.th === 'anglais' ? (f.id.startsWith('a-m-') ? 'Anglais : mesure et prévision' : 'Anglais : général') : f.an == null ? 'Époques : notions' : f.an < 476 ? 'Antiquité' : f.an < 1492 ? 'Moyen Âge' : f.an < 1789 ? 'Temps modernes' : 'Époque contemporaine');
+  const rang = ['Mes fiches', 'Vent : lidar et prévision', 'Vent : phénomènes et mécanismes', 'Vent : échelle de Beaufort', 'Vent : vocabulaire de base', 'Anglais : mesure et prévision', 'Anglais : général'];
+  const place = (f) => { const i = rang.indexOf(groupe(f)); return i < 0 ? 99 : i; };
+  l.sort((a, b) => place(a) - place(b)); let titre = '';
   const ouvertes = new Set([...hote.querySelectorAll('details[open]')].map((d) => d.dataset.id));
-  hote.replaceChildren(...l.map((f) => {
+  hote.replaceChildren(...l.flatMap((f) => {
     const n = depot.progres.mem[f.id]?.n ?? 0, ex = f.ex && M.mot(f);
-    return el('details', { 'data-id': f.id, open: ouvertes.has(f.id) }, el('summary', null, el('b', null, M.reponse(f)), el('small', null, n >= M.ACQUIS ? 'Acquise' : depot.progres.mem[f.id] ? 'En cours' : ''), el('span', null, f.s)),
+    const g = groupe(f), tete = g !== titre && el('h2', null, titre = g);
+    return [tete, el('details', { 'data-id': f.id, open: ouvertes.has(f.id) }, el('summary', null, el('b', null, M.reponse(f)), el('small', null, n >= M.ACQUIS ? 'Acquise' : depot.progres.mem[f.id] ? 'En cours' : ''), el('span', null, f.s)),
       el('div.corps', null, ex && el('em', { lang: 'en' }, ex.avant, el('mark', null, ex.mot), ex.apres), f.x && el('p', null, f.x), !f.x && !ex && el('p.doux', null, 'Pas d’explication pour cette fiche.'),
-        f.perso && el('div', null, el('button', { onclick: () => editer(f) }, 'Modifier'), el('button', { onclick: () => { depot.retirer(f.id); avis('Fiche supprimée.', 'Annuler', () => depot.mettre(f)); } }, 'Supprimer'))));
+        f.perso && el('div', null, el('button', { onclick: () => editer(f) }, 'Modifier'), el('button', { onclick: () => { depot.retirer(f.id); avis('Fiche supprimée.', 'Annuler', () => depot.mettre(f)); } }, 'Supprimer'))))].filter(Boolean);
   }));
   if (!l.length) hote.append(el('p', null, filtre.texte ? 'Rien ne correspond. Essaie un autre mot, ou ajoute la fiche.' : 'Aucune fiche ici pour l’instant. À partir de quatre fiches, elles entrent dans Rafale et Correspondances.'));
 }
@@ -154,16 +174,16 @@ function afficher() {
   const h = location.hash.slice(1), jeu = h.startsWith('jeu-') && JEUX[h.slice(4)] ? h.slice(4) : null;
   partie++; if (fenetre.open && !brouillon) fenetre.close();
   $('menu').hidden = !!jeu;
-  const lu = !jeu && cours.ouvrir(h), actif = lu ? '#cours' : h === 'fiches' ? '#fiches' : '#jouer';
+  const lu = !jeu && cours.ouvrir(h), actif = lu ? '#' + lu : h === 'fiches' ? '#fiches' : '#jouer';
   for (const a of $('menu').children) if (a.hash === actif) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   if (jeu) jouer(jeu); else if (h === 'fiches') fiches(); else if (!lu) accueil();
   scrollTo({ top: 0 });
 }
 addEventListener('hashchange', afficher);
 depot.abonner(() => { // arrivée d'un autre appareil, fiche modifiée : on retouche sans tout redessiner
-  if ($('resume')) { $('resume').textContent = resume(); $('sujets').replaceChildren(...sujets()); }
+  if ($('resume')) { $('resume').textContent = resume(); $('sujets').replaceChildren(...sujets()); $('plan').replaceChildren(...etapes()); }
   if ($('liste')) lister($('liste'));
-  if ($('sommaire')) cours.sommaire();
+  if ($('sommaire')) cours.sommaire($('sommaire').dataset.cours);
 });
 const chaud = window.claude?.hot;
 chaud?.snapshot?.(() => ({ sujet, filtre, brouillon }));

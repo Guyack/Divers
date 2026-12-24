@@ -1,12 +1,16 @@
 # Girouette
 
-Application pour téléphone : un cours approfondi sur le vent et six exercices courts sur trois sujets (le vent, l'anglais avancé, les grandes époques de l'histoire).
+Application pour téléphone : un cours approfondi sur le vent, des dossiers d'histoire et d'anglais, et six exercices courts.
 
-## Cours : le vent
+L'écran **Aujourd'hui** propose un programme : revoir ce qui est dû, lire un dossier, faire trois calculs, s'exercer.
 
-- **12 dossiers** en trois niveaux : fondamentaux, mesure lidar, interprétation et prévision. Chacun a une figure à manipuler, des points à retenir, quatre questions de contrôle et ses sources.
-- **8 études de cas** sur données simulées : une situation, un graphique, trois décisions commentées.
-- Les questions de contrôle reviennent en révision, avec les mêmes délais que les fiches.
+## Cours
+
+- **Le vent** : 16 dossiers en trois niveaux (fondamentaux, mesure lidar, interprétation et prévision), 10 études de cas sur données simulées, 22 applications numériques dont les valeurs changent à chaque fois.
+- **Grandes époques** : 7 dossiers sur des questions débattues par les historiens, avec une frise.
+- **Anglais au travail** : 4 dossiers (nuancer, décrire une courbe, calques, discuter).
+
+Chaque dossier finit par quatre questions de contrôle, qui reviennent en révision avec les mêmes délais que les fiches.
 
 ## Exercices
 
@@ -36,7 +40,8 @@ Puis ouvrir http://localhost:8080. Tests (Node 22 ou plus) : `npm test`
 | Fichier | Rôle |
 |---|---|
 | `src/contenu.js` | Toutes les fiches de départ. Ne pas renommer les identifiants : la mémoire de révision s'y accroche |
-| `src/dossiers.js` | Textes du cours, questions de contrôle, études de cas. Identifiants à ne pas renommer |
+| `src/dossiers.js`, `src/dossiers-autres.js` | Textes des cours, questions de contrôle, études de cas. Identifiants à ne pas renommer |
+| `src/calculs.js` | Applications numériques : énoncés, réponses, erreurs fréquentes reconnues |
 | `src/modeles.js` | Calculs des figures : géostrophie, couche de surface, VAD, inertie, vent thermique |
 | `src/figures.js`, `src/cours.js` | Figures interactives et écrans du cours |
 | `src/moteur.js` | Révision espacée, choix des questions, calcul de la carte météo |
@@ -47,9 +52,10 @@ Puis ouvrir http://localhost:8080. Tests (Node 22 ou plus) : `npm test`
 
 ## Limites connues
 
-- Cours : les articles cités n'ont été consultés que par leurs résumés et extraits. Les ouvrages de référence (Stull, Holton et Hakim) sont cités de mémoire. À vérifier avant un usage professionnel.
+- Le vocabulaire élémentaire du vent (`base`) reste dans Fiches mais n'est plus posé en exercice.
+- Cours : les articles cités n'ont été consultés que par leurs résumés et extraits. Les ouvrages de référence (météorologie, histoire, anglais) sont cités de mémoire. À vérifier avant un usage professionnel.
 - Cours : toutes les données des figures et des cas sont simulées par des formules simples.
-- Les fiches ont été écrites de mémoire puis relues, sans vérification une par une dans une source.
+- Les fiches ont été écrites de mémoire puis relues deux fois, sans vérification une par une dans une source.
 - La hauteur des vagues suit l'échelle de Beaufort ; leur longueur est raccourcie pour rester lisible.
 - Les cartes, y compris celle de l'accueil, sont inventées : ce n'est pas la météo du jour.
 - « Écouter la phrase » n'apparaît que sur claude.ai.

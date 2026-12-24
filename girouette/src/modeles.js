@@ -93,6 +93,24 @@ export function coupe(x, z) {
   return u * Math.cos(Math.atan2(z, x * 1000));
 }
 
+/** Repliement dans la bande ± vmax. */
+export const replier = (v, vmax) => ((((v + vmax) % (2 * vmax)) + 2 * vmax) % (2 * vmax)) - vmax;
+export const bande = (mhz, lambda = 1.55) => (lambda * mhz) / 4;
+/** Analyse à une variable : [valeur, écart type, poids de l'observation]. */
+export function analyser(xb, sb, y, so) { const k = (sb * sb) / (sb * sb + so * so); return [xb + k * (y - xb), Math.sqrt((1 - k) * sb * sb), k]; }
+/** Droite des moindres carrés : pente, ordonnée, R², biais moyen (%). */
+export function regression(pts) {
+  const n = pts.length, mx = pts.reduce((s, p) => s + p[0], 0) / n, my = pts.reduce((s, p) => s + p[1], 0) / n;
+  let xx = 0, yy = 0, xy = 0; for (const [x, y] of pts) { xx += (x - mx) ** 2; yy += (y - my) ** 2; xy += (x - mx) * (y - my); }
+  return { pente: xy / xx, r2: (xy * xy) / (xx * yy), biais: 100 * (my / mx - 1), my, mx };
+}
+/** Front de rafales : t en minutes (0 au passage), z en m. */
+export function frontRafales(t, z) {
+  const tete = t < 0 ? 0 : 1500 * cloche(t, 5, 6) + 750 * (1 - Math.exp(-t / 6)), dans = 1 / (1 + Math.exp((z - tete) / 70)) * (t < 0 ? 0 : 1);
+  const vent = 5 + 1.5 * Math.log(1 + z / 60) / 2;
+  return vent * (1 - dans) + dans * (7 + 14 * Math.exp(-t / 14) * (0.55 + 0.45 * cloche(z, 260, 330)) * Math.min(1, 0.5 + z / 160));
+}
+
 /** Cycle diurne schématique ; heure de 12 à 36, z en m. */
 export const convective = (t) => (t < 18.5 ? 700 + 900 * Math.min(1, (t - 11) / 4) : t > 31 ? 120 + 1300 * Math.min(1, ((t - 31) / 5) ** 1.4) : null);
 export const stable = (t) => (t > 18.5 && t < 34 ? 60 + 190 * Math.min(1, Math.sqrt((t - 18.5) / 10)) : null);
