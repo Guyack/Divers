@@ -3,6 +3,7 @@ import { longueur } from './geom.js';
 import { PATTE, colDebout, jambes, manteau, nettoyer, sansTaille, tracerBas } from './jupe.js';
 import { actives, corriger, nettoyerRetouches } from './retouches.js';
 import { appliquerPincements, nettoyerPincements } from './pincer.js';
+import { accorderTaille, appliquerDecoupes, nettoyerLibre, vide } from './libre.js';
 import { tracerPantalon } from './pantalon.js';
 import { tracerCorsage, tracerLong } from './corsage.js';
 import { ajoutsManteau, boutonsManteau, pansManteau, pocheRabat, tracerColTailleur } from './manteau.js';
@@ -15,8 +16,8 @@ export const PARTIES = {
 };
 /** Partie d'une pièce ; le bas ne se détache que s'il est coupé séparément du haut. */
 export function partieDe(patron, id) {
-  const k = Object.keys(PARTIES).find((q) => PARTIES[q].includes(id, 1));
-  return k && (k !== 'bas' || patron.pieces.some((q) => q.id === 'corsage-devant')) && !(k === 'bas' && patron.demis.some((q) => q.zone === 'long')) ? k : null;
+  const entier = id.split('~')[0], k = Object.keys(PARTIES).find((q) => PARTIES[q].includes(entier, 1)); // une découpe garde la partie de sa pièce
+  return k && (k !== 'bas' || patron.pieces.some((q) => q.id.startsWith('corsage-devant'))) && !(k === 'bas' && patron.demis.some((q) => q.zone === 'long')) ? k : null;
 }
 export const partiesPossibles = (patron) => [...new Set(patron.pieces.map((q) => partieDe(patron, q.id)).filter(Boolean))];
 
@@ -31,17 +32,19 @@ function base(p) {
   }
   const seule = p.vetement === 'jupe', bas = tracerBas(p, seule);
   if (seule) return { bas, demis: [bas.devant, bas.dos], pieces: bas.pieces, biais: 0, chiffres: { tourBas: bas.tourBas, tourTaille: bas.tourTaille, ceinture: bas.pieces[2].l } };
-  const c = tracerCorsage(p, bas.devant.longTaille, bas.dos.longTaille);
+  const c = tracerCorsage(p, ...bas.traces);
   // Les pinces de la jupe devant tombent dans le prolongement de celles du corsage.
-  const jupe = tracerBas(p, false, c.placePince), haut = tracerCorsage(p, jupe.devant.longTaille, jupe.dos.longTaille);
+  const jupe = tracerBas(p, false, c.placePince), haut = tracerCorsage(p, ...jupe.traces);
+  accorderTaille([haut.devant, haut.dos], [jupe.devant, jupe.dos]);
   return {
     haut, bas: jupe, demis: [haut.devant, haut.dos, jupe.devant, jupe.dos], pieces: [...haut.pieces, ...jupe.pieces], biais: haut.biais,
-    chiffres: { tourBas: jupe.tourBas, tourTaille: jupe.tourTaille, tourPoitrine: haut.tourPoitrine },
+    chiffres: { tourBas: jupe.tourBas, tourTaille: 2 * (jupe.devant.longTaille + jupe.dos.longTaille), tourPoitrine: haut.tourPoitrine },
   };
 }
 
 export function tracer(reglages) {
   const mesures = { ...nettoyer(reglages), retouches: nettoyerRetouches(reglages?.retouches) }, p = corriger(mesures), laize = Number(reglages?.laize) || 140;
+  const libre = (p.libre = nettoyerLibre(reglages?.libre, p.vetement));
   // Le volant fait partie de la longueur demandée.
   const b = base({ ...p, longueur: p.longueur - p.volant }), { haut, bas } = b;
   const pincements = nettoyerPincements(reglages?.pincements, p.vetement), pinces = appliquerPincements(b, p, pincements);
@@ -90,10 +93,13 @@ export function tracer(reglages) {
     b.demis.push(...[bas.devant, bas.dos].map((q) => quartVolant(q.ourlet, p.ampleurVolant, p.volant, q.dos)));
     b.chiffres.tourBas = r.volant.tour;
   }
-  // Le tracé d'avant retouches accompagne chaque pièce, pour voir ce qui a bougé.
   r.doublures ??= [];
-  if (Object.keys(r.retouches).length) {
-    const avant = tracer({ ...reglages, retouches: {} });
+  r.libre = libre;
+  r.decoupes = appliquerDecoupes(pieces, b.demis, p, libre.decoupes);
+  r.principales = pieces.filter((q) => /^(corsage-)?(devant|dos)(~|$)/.test(q.id));
+  // Le tracé d'avant retouches et dessin libre accompagne chaque pièce, pour voir ce qui a bougé.
+  if (Object.keys(r.retouches).length || !vide(libre)) {
+    const avant = tracer({ ...reglages, retouches: {}, libre: null });
     for (const q of pieces) { const o = avant.pieces.find((a) => a.id === q.id); if (o) q.avant = o.couture; }
   }
   return r;

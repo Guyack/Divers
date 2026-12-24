@@ -42,7 +42,7 @@ function dessiner(piece, infos, gros = 1, avant = false) {
   const [x, y] = piece.texte;
   if (piece.sobre) gros = Math.min(gros, 1.15) * (piece.petit ? 0.62 : 0.85);
   if (piece.etroit) gros = Math.min(gros, 1.15) * 0.85;
-  if (piece.vertical) textes.push({ x, y, s: `${piece.titre} : ${piece.consigne.toLowerCase()}`, c: 0.6 * gros, vertical: true });
+  if (piece.vertical) textes.push({ x, y, s: [`${piece.titre} : ${piece.consigne.toLowerCase()}`, ...(piece.id.includes('~') ? piece.notes : [])].join(' · '), c: 0.6 * gros, vertical: true });
   else if (piece.reperes) {
     textes.push({ x, y, s: `${piece.titre} : ${piece.consigne.toLowerCase()}`, c: 0.6 * gros });
     for (const [rx, s] of piece.reperes) textes.push({ x: rx + 0.2, y: piece.h - 0.3, s, c: 0.4 * gros });

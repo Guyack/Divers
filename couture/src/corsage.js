@@ -1,7 +1,8 @@
 // Corsage : devant au pli avec pince de poitrine et pince de taille,
 // dos en deux morceaux avec pince de taille. La taille est à y = 0, le haut vers les y négatifs.
-import { appliquer, bezier, couper, courbeTangente, croiser, dist, lerp, longueur, pivot, tourner, unitaire } from './geom.js';
+import { cranEmmanchure, appliquer, bezier, couper, courbeTangente, croiser, dist, lerp, longueur, pivot, tourner, unitaire } from './geom.js';
 import { auPli, chapeau, colDebout, consigneMilieu, contourCoupe, court, fmt, manteau, margeMilieu, rogner, sansPince } from './jupe.js';
+import { modifier } from './libre.js';
 import { bordsDevant, lignesDevant, parDessus, tracerRevers } from './manteau.js';
 
 const rad = (d) => (d * Math.PI) / 180;
@@ -156,7 +157,7 @@ function piece(q, p) {
   if (!q.dos && p.ouverture === 'devant') plats = manteau(p) ? bordsDevant(plats, q, p) : rogner(plats);
   const pinces = q.bords.flatMap((b) => b.pinces ?? []).filter(Boolean);
   const y = q.P[1] + 3, xf = q.dos ? 3.4 : 2.6;
-  const e = q.bords[2].segs[0], repere = e[Math.round(e.length * 0.6)], suite = e[Math.round(e.length * 0.6) + 1];
+  const { e, n } = cranEmmanchure(q.bords[2].segs), repere = e[n], suite = e[n + 1];
   const u = unitaire(repere, suite);
   const crans = [{ p: repere, d: [u[1], -u[0]], l: Math.max(0.5, p.marge), double: q.dos }];
   const notes = q.dos && !auPli(p, true) && !manteau(p) && p.vetement !== 'top' ? [`Zip au milieu dos${long ? ', jusqu’au cran' : ''}`] : [];
@@ -166,7 +167,7 @@ function piece(q, p) {
     if (q.dos && !auPli(p, true) && !court(p.vetement)) for (const y of [...(manteau(p) ? [] : [p.hautHanches]), ...(p.fente ? [p.longueur - p.fente] : [])]) crans.push({ p: [0, y], d: [-1, 0], l: p.margeDos });
     if (q.dos && p.fente) notes.push(`Fente : ${fmt(p.fente)} cm depuis l'ourlet`);
   }
-  const fin = long ? p.longueur - 4 : -3;
+  const fin = long ? q.ourlet[0][1] - 4 : -3;
   return {
     id: q.dos ? 'corsage-dos' : 'corsage-devant', titre: long ? (q.dos ? 'Dos' : 'Devant') : q.dos ? 'Corsage dos' : 'Corsage devant',
     consigne: consigneMilieu(p, q.dos),
@@ -186,14 +187,15 @@ const biais = (p, a, b) => 2 * [a, b].reduce((s, q) => s + lg(q, 'encolure') + (
 export function tracerLong(p) {
   if (manteau(p)) p = parDessus(p);
   const essai = demi(p, true, 0), dos = demi(p, true, 0, undefined, {}), devant = demi(p, false, 0, dist(essai.P, dos.S), { total: dos.total });
+  modifier([devant, dos], p);
   return { devant, dos, pieces: [piece(devant, p), piece(dos, p)], tourPoitrine: p.poitrine + p.aisancePoitrine, biais: biais(p, devant, dos), tourBas: 2 * (longueur(devant.ourlet) + longueur(dos.ourlet)) };
 }
 
 export function tracerCorsage(p, tailleDevant, tailleDos) {
-  const dos = demi(p, true, tailleDos), devant = demi(p, false, tailleDevant, dist(dos.P, dos.S));
+  const dos = demi(p, true, tailleDos), devant = demi(p, false, tailleDevant, dist(dos.P, dos.S)), placePince = devant.bords[4].pinces[0] ? longueur(devant.bords[4].segs[1]) / devant.longTaille : undefined;
+  modifier([devant, dos], p);
   return {
-    devant, dos, pieces: [piece(devant, p), piece(dos, p)],
-    placePince: devant.bords[4].pinces[0] ? longueur(devant.bords[4].segs[1]) / devant.longTaille : undefined,
+    devant, dos, pieces: [piece(devant, p), piece(dos, p)], placePince,
     tourPoitrine: p.poitrine + p.aisancePoitrine,
     biais: biais(p, devant, dos),
   };

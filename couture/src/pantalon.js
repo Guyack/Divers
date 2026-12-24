@@ -1,6 +1,7 @@
 // Pantalon et short : devant et dos par jambe, taille, côté, entrejambe et fourche.
 import { bezier, courbeTangente, longueur, unitaire } from './geom.js';
 import { contourCoupe, fmt, pieceCeinture } from './jupe.js';
+import { modifier } from './libre.js';
 import { tailleLisse } from './corsage.js';
 import { PLACE_SAC, tracerBraguette } from './details.js';
 
@@ -89,6 +90,7 @@ function piece(q, p) {
 
 export function tracerPantalon(p) {
   const devant = quart(p, false), dos = quart(p, true, devant.longueurs);
+  modifier([devant, dos], p);
   const ceinture = pieceCeinture({ ...p, ouverture: 'devant' }, devant.longTaille, dos.longTaille);
-  return { devant, dos, pieces: [piece(devant, p), piece(dos, p), ceinture], details: tracerBraguette(p), tourBas: p.largeurBas, tourTaille: 2 * (devant.longTaille + dos.longTaille) };
+  return { devant, dos, pieces: [piece(devant, p), piece(dos, p), ceinture], details: tracerBraguette(p), tourBas: [devant, dos].reduce((s, q) => s + longueur(q.bords[2].segs[0]), 0), tourTaille: 2 * (devant.longTaille + dos.longTaille) };
 }

@@ -5,6 +5,7 @@ Un atelier numérique :
 - **Modèle** : pour femme et pour homme, sur mesure : jupe, robe, robe trapèze, haut à basque, top droit, chemise, t-shirt, gilet, manteau, pantalon, short. Au choix : cinq sortes de manches, cinq encolures, cols claudine, chemise, officier ou à revers, bas froncé, volant, devant boutonné, poches, doublure. Dix-sept matières, une palette de couleurs, neuf imprimés à trois échelles, et la photo de son propre tissu, des parties contrastées (col, poignets, poches, ceinture…) avec leur propre plan de coupe. Avec essayage 3D, patron PDF à l'échelle 1, plan de coupe, fournitures et étapes de montage.
 - **Manteau** : cinq styles de départ (droit, caban, croisé long, trapèze, col officier), boutonnage droit ou croisé, revers à hauteur réglable, poches à rabat, parementures et doublure tracées pièce par pièce, avec leur plan de coupe.
 - **Ajuster** (sur l'essayage) : des poignées à tirer directement sur le vêtement (longueur, manches, décolleté, revers, évasement, fente, aisance) ou sur le mannequin (tours, carrure, épaules, hauteurs). Le patron, le métrage et les réglages suivent aussitôt, et chaque geste s'annule.
+- **Modifier le tracé** (onglet Patron) : une table à dessin, l'essayage à côté. On tire les coins et les courbes d'une pièce, on ajoute des points, on fait pivoter une pince vers un autre bord, on trace des découpes (empiècement, princesse, panneau…) d'un geste ou depuis un modèle. Les deux côtés d'une couture bougent ensemble ; détachés, l'écart est chiffré et « Égaliser » le rattrape. Les retouches sont notées par rapport au tracé : elles restent quand les mesures changent. Un dessin qui se croiserait est refusé.
 - **Pincer** (dans « Ajuster », ou depuis Retouches) : toucher le tissu là où il flotte. En pleine pièce, il devient une pince en losange, tracée sur le patron et cousue en 3D ; près du côté, la couture se resserre, devant et dos ensemble. Prise, longueur et place se règlent sur le vêtement.
 - **Retouches** (volet du modèle) : on coche ce qu'on voit sur la toile, on indique les centimètres épinglés, le patron se corrige et montre le tracé d'avant. Vingt et un défauts, des épaules à la fourche ; les retouches se gardent avec les mesures de la personne.
 - **Outils** : jupe cercle, plis, fronces, boutonnières, biais, retrait, conversions, aiguilles et points, équivalences de tailles.
@@ -42,6 +43,8 @@ Tests (Node 22 ou plus) : `npm test`
 | `src/photo.js` | Photo d'un vrai tissu : imprimé raccordé, ou tissu uni dont on garde la couleur et le grain sans les plis ni les ombres |
 | `src/vue3d.js` | Affichage 3D |
 | `src/poignees.js` | Poignées à tirer sur le vêtement et sur le mannequin, épingles des pincements |
+| `src/libre.js` | Édition libre : points déplacés, pinces pivotées, découpes, accord des coutures |
+| `src/editeur.js` | Table à dessin de l'onglet Patron |
 | `src/pincer.js` | Pincements : pinces en losange et reprise des coutures de côté |
 | `src/surface.js` | Surface affichée : plis lissés, épaisseur aux bords |
 | `src/etoffe.js` | Aspect du tissu : grain, froissage, coutures creusées, piqûres, lumière de studio |
@@ -69,6 +72,7 @@ Tests (Node 22 ou plus) : `npm test`
 - Les tailles homme standard sont des repères courants, pas un barème officiel.
 - Pas encore de veste ni de capuche. Le manteau a des manches en une seule pièce, sans ceinture à nouer. En 3D, sa croisure, ses revers et son col sont posés sur un devant fermé : on ne peut pas l’ouvrir. La chemise n'a pas d'empiècement d'épaules et le gilet n'a pas de pointes. La fente de poignet et la braguette sont dans le montage, pas dans la 3D. Fente simple, sans rabat croisé.
 - Les poches dans la couture, la doublure et les épaulettes sont dans le patron ou le montage, mais pas dans la 3D. Le col claudine et les poches plaquées y sont posés sur le tissu, sans épaisseur propre.
+- L'édition libre porte sur le devant et le dos du corps, de la jupe et du pantalon. Manches, cols, ceintures et volants suivent mais ne se dessinent pas ; l'encolure d'un manteau à revers se règle à l'essayage. Gauche et droite restent symétriques. En 3D, une découpe est une ligne de couture : elle ne donne pas de forme par elle-même. La doublure du manteau n'est pas découpée.
 - Poignées et pincements sont symétriques : gauche et droite changent ensemble. On pince le corps du vêtement et les jambes, pas les manches, les cols ni les volants. Les pinces sont verticales, et une pince qui manque de place se décale ou raccourcit. La reprise d'un côté s'efface vers l'emmanchure, l'ourlet et la ceinture, qui gardent leur mesure.
 - Le carnet n'accepte pas encore de photos.
 

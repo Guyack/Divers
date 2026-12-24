@@ -41,7 +41,16 @@
         </div>
         <p id="legende" hidden><span>Souple</span><i></i><span>Tendu (6 %)</span></p>
       </div>
-      <div id="vue-patron" class="feuille" role="tabpanel" aria-labelledby="onglet-patron" hidden><p id="a-avant" hidden><i></i>Tracé avant retouches</p><div id="planche"></div></div>
+      <div id="vue-patron" class="feuille" role="tabpanel" aria-labelledby="onglet-patron" hidden>
+        <div id="lecture"><div id="tete-patron"><p id="a-avant" hidden><i></i><span></span></p><button type="button" id="modifier">Modifier le tracé</button></div><p id="a-refus" class="aide" hidden></p><div id="planche"></div></div>
+        <div id="editeur" hidden>
+          <div class="barre" id="pieces-ed" role="group" aria-label="Pièce"></div>
+          <div class="barre"><div id="outils-ed" role="group" aria-label="Outil"></div><button type="button" id="ed-annuler" disabled>Annuler</button><button type="button" id="ed-fin">Terminer</button></div>
+          <div id="table"><svg id="trace" aria-hidden="true"></svg><div id="prises"></div></div>
+          <div id="note-ed"><p id="msg-ed" role="status"></p><div id="loupe"><button type="button" data-zoom="+" aria-label="Agrandir">+</button><button type="button" data-zoom="-" aria-label="Réduire">−</button></div></div>
+          <div id="fiche"></div>
+        </div>
+      </div>
       <div id="vue-coupe" class="feuille" role="tabpanel" aria-labelledby="onglet-coupe" hidden><div id="plan"></div></div>
       <div id="vue-montage" class="feuille" role="tabpanel" aria-labelledby="onglet-montage" hidden><div id="montage"></div></div>
     </div>
@@ -153,6 +162,11 @@
         <div id="defauts"></div>
         <p class="aide" id="a-ailleurs" hidden></p>
         <button type="button" id="sans-retouches" class="discret" hidden>Enlever toutes les retouches</button>
+      </fieldset>
+      <fieldset>
+        <legend>Dessiner sur le patron</legend>
+        <p class="aide">Tirez les points et les courbes d'une pièce, tournez une pince, tracez une découpe. La 3D suit.</p>
+        <button type="button" id="modifier2" class="plein">Modifier le tracé</button>
       </fieldset>
       <fieldset>
         <legend>Pincements</legend>

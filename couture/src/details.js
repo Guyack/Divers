@@ -1,5 +1,5 @@
 // Détails ajoutés au vêtement : manches, col, patte de boutonnage, poches et volant.
-import { bezier, courbeTangente, decaler, longueur, pointA, unitaire } from './geom.js';
+import { cranEmmanchure, bezier, courbeTangente, decaler, longueur, pointA, unitaire } from './geom.js';
 import { PATTE, auPli, contourCoupe, fmt, jambes, manteau } from './jupe.js';
 
 const segments = (q, nom) => q.bords.find((b) => b.nom === nom).segs;
@@ -50,7 +50,7 @@ export function tracerManche(p, devant, dos) {
   const poignet = ballon ? tourBras(p, L) + 3 : chemise ? tourBras(p, L + hp) + 5 : 0, crans = [{ p: [0, 0], d: [0, -1], l: Math.max(0.5, p.marge) }];
   // Mêmes crans que sur les emmanchures, à la même distance du dessous de bras.
   [devant, dos].forEach((q, i) => {
-    const e = segments(q, 'emmanchure')[0], n = Math.round(e.length * 0.6), s = longueur(e.slice(n)) * (longueur(tete[i]) / E[i]);
+    const s = cranEmmanchure(segments(q, 'emmanchure')).reste * (longueur(tete[i]) / E[i]);
     const c = i ? tete[1] : [...tete[0]].reverse(), a = pointA(c, s), b = pointA(c, s + 0.2), v = unitaire(a, b), g = i ? 1 : -1;
     crans.push({ p: a, d: [v[1] * g, -v[0] * g], l: Math.max(0.5, p.marge), double: i === 1 });
   });

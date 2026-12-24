@@ -147,3 +147,12 @@ export function sansBoucles(contour) {
   }
   return p;
 }
+
+/** Cran de montage de l'emmanchure, sur son dernier morceau assez long : { e, n, reste } (reste : longueur jusqu'au bout). */
+export function cranEmmanchure(segs) {
+  let k = segs.length - 1;
+  while (k > 0 && (segs[k].length < 5 || longueur(segs[k]) < 6)) k--;
+  if (segs[k].length < 3) k = segs.reduce((m, s, i) => (longueur(s) > longueur(segs[m]) ? i : m), 0);
+  const e = segs[k], n = Math.min(e.length - 2, Math.round(e.length * 0.6));
+  return { e, n, reste: longueur(e.slice(n)) + segs.slice(k + 1).reduce((t, s) => t + longueur(s), 0) };
+}

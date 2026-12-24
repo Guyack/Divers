@@ -35,7 +35,7 @@ export function tracerRevers(p, H, dE) {
 
 /** Bords du devant, croisure et revers compris. */
 export function bordsDevant(plats, q, p) {
-  const c = croisure(p), L = p.longueur, r = q.revers, de = (nom) => plats.find((b) => b.nom === nom), mg = p.marge;
+  const c = croisure(p), L = plats.find((b) => b.nom === 'ourlet').pts.at(-1)[1], r = q.revers, de = (nom) => plats.find((b) => b.nom === nom), mg = p.marge;
   const fixes = ['epaule', 'emmanchure', 'cote'].map(de), ourlet = { ...de('ourlet'), pts: [...de('ourlet').pts, [-c, L]] };
   if (!r) return [de('encolure'), ...fixes, ourlet, { nom: 'milieu', pts: [[-c, L], [-c, q.yMilieu]], marge: mg }, { nom: 'croisure', pts: [[-c, q.yMilieu], [0, q.yMilieu]], marge: mg }];
   const net = [r.plat.Q, ...(p.boutonnage === 'croise' ? [r.plat.N] : []), r.K];

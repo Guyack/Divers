@@ -52,6 +52,23 @@ export function fournitures(patron, plan, tissu, contraste = null) {
 }
 
 export function etapes(patron, tissu) {
+  const d = patron.decoupes.filter(Boolean), haut = (z) => z === 'corsage' || z === 'long';
+  // Une pince avalée par une découpe ne se coud plus à part ; une pince tournée vers le haut se couche vers le milieu.
+  const reste = (o) => patron.pieces.some((q) => (haut(o) ? /^corsage-/ : o === 'jupe' ? /^jupe-/ : /^(devant|dos)(~|$)/).test(q.id) && q.pinces.length);
+  const e = etapesPinces(patron, tissu).flatMap(([t, s, ...x]) => {
+    if (!/^Coudre les pinces(?! en losange)/.test(t)) return [[t, s, ...x]];
+    const z = /poitrine|corsage/.test(t) ? 'corsage' : /pinces de la/.test(t) ? 'jupe' : 'jambe';
+    if (d.length && !reste(z)) return [];
+    const montee = z === 'corsage' && patron.demis.some((q) => haut(q.zone) && q.bords.some((b) => ['epaule', 'encolure'].includes(b.nom) && b.pinces?.some(Boolean)));
+    return [[t, montee ? `${s} Une pince qui part de l’épaule ou de l’encolure se couche vers le milieu.` : s, ...x]];
+  });
+  if (!d.length) return e;
+  const i = e.findLastIndex(([t]) => /pinces/.test(t)), noms = [...new Set(d.map((o) => `${{ jupe: patron.ceinture ? 'jupe' : 'bas', jambe: 'jambe', corsage: 'corsage', long: 'vêtement' }[o.zone]} ${o.dos ? 'dos' : 'devant'}`))], cache = d.some((o) => o.a.pince || o.b.pince);
+  e.splice(i >= 0 ? i + 1 : e[1]?.[0] === 'Entoiler' ? 2 : 1, 0, ['Assembler les découpes', `Recomposer chaque pièce avant de fermer les côtés : ${noms.join(', ')}. Épingler endroit contre endroit, cran sur cran, en commençant par les bouts, piquer${MATIERES[tissu].surfiler ? ', surfiler' : ''} et ouvrir ou coucher la couture au fer.${cache ? ' Les pinces prises dans une découpe se ferment avec elle ; dans une courbe creuse, cranter la marge.' : ''}`]);
+  return e;
+}
+
+function etapesPinces(patron, tissu) {
   const e = etapesDe(patron, tissu), l = patron.demis.flatMap((d) => d.losanges ?? []), i = e.findIndex(([t]) => /pinces/.test(t)), apres = i >= 0 ? i + 1 : e[1]?.[0] === 'Entoiler' ? 2 : 1;
   if (!l.length) return e;
   const forte = l.some((o) => o.droite[0] - o.gauche[0] > 2.5);

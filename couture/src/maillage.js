@@ -170,7 +170,9 @@ export function mailler(patron, corps, pas = 2) {
   const volants = [demi('volant', false), demi('volant', true)], lBas = patron.lBas, bas = jupe.length ? jupe : longs;
   // Un bord froncé ou soutenu garde les mêmes proportions que le bord qui le reçoit.
   const ourlets = [0, 1].map((k) => graduer([], longueurBord(bordDe(bas[k], 'ourlet')) * (volants[k]?.fronce ?? 1), pas));
-  const cote = graduer(jupe[0] ? [] : reperes(bordDe(longs[0], 'cote')), longueurBord(bordDe(bas[0], 'cote')), pas);
+  /** Repères des deux côtés d'une couture : chaque pince y trouve un point en face. */
+  const enFace = (l, nom) => l.flatMap((q) => reperes(bordDe(q, nom)));
+  const cote = graduer(jupe[0] ? [] : enFace(longs, 'cote'), longueurBord(bordDe(bas[0], 'cote')), pas);
   const tailles = jupe.map((_, k) => graduer([
     ...reperes(bordDe(jupe[k], 'taille')),
     ...(corsage[k] ? reperes(bordDe(corsage[k], 'taille')).map((v) => 1 - v) : []),
@@ -254,11 +256,11 @@ export function mailler(patron, corps, pas = 2) {
     return [u, h, z];
   };
   const M = patron.manche;
-  const emmanchures = [0, 1].map((k) => corsage[k] && graduer([], M ? M.tete[k] : longueurBord(bordDe(corsage[k], 'emmanchure')), pas));
+  const emmanchures = [0, 1].map((k) => corsage[k] && graduer(reperes(bordDe(corsage[k], 'emmanchure')), M ? M.tete[k] : longueurBord(bordDe(corsage[k], 'emmanchure')), pas));
   let hauts = null;
   if (corsage[0]) {
-    const ce = longs.length ? cote : graduer(reperes(bordDe(corsage[0], 'cote')), longueurBord(bordDe(corsage[0], 'cote')), pas);
-    const ep = graduer([], longueurBord(bordDe(corsage[0], 'epaule')), pas), em = [0, 1].map((k) => emmanchures[k]);
+    const ce = longs.length ? cote : graduer(enFace(corsage, 'cote'), longueurBord(bordDe(corsage[0], 'cote')), pas);
+    const ep = graduer(enFace(corsage, 'epaule'), longueurBord(bordDe(corsage[0], 'epaule')), pas), em = [0, 1].map((k) => emmanchures[k]);
     hauts = corsage.map((q, k) => {
       const m = mailleDemi(q, { ...(tailles[k] ? { taille: tailles[k].map((v) => 1 - v).reverse() } : { ourlet: ourlets[k] }), cote: ce, epaule: ep, emmanchure: em[k] }, pas);
       const e = corps.yEpaule / q.base;

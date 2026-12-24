@@ -8,6 +8,8 @@ import { FORMATS, pdfPatron, svgPatron } from './impression.js';
 import { planDeCoupe, plansDeCoupe } from './coupe.js';
 import { etapes, fournitures } from './gamme.js';
 import { brancherClaude, creerDepot } from './depot.js';
+import { monterEditeur } from './editeur.js';
+import { nettoyerLibre, vide } from './libre.js';
 import { monterOutils } from './page-outils.js';
 import { monterCarnet } from './page-carnet.js';
 import { STYLES } from './manteau.js';
@@ -32,7 +34,7 @@ const JAMBES = { pantalon: { Étroites: 34, Droites: 40, Larges: 56 }, short: { 
 const ETOFFE = { couleur: '#0f5c66', couleur2: '#fbf9f4', couleurContraste: '#e6b3b0', couleurBouton: '#fbf9f4' };
 const CIBLES = { couleur: ['Tissu', () => true], couleur2: ['Motif', () => SI.imprime(etat)], couleurContraste: ['Contraste', () => contrastes().length > 0], couleurBouton: ['Boutons', () => patron.boutons.length > 0] };
 /** auto : la matière suit le vêtement tant que la personne n'en a pas choisi une. */
-const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline', auto: true, retouches: {}, pincements: [], motif: 'uni', echelle: '1', contraste: [], ...ETOFFE, laize: '140', sens: false };
+const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline', auto: true, retouches: {}, pincements: [], libre: { points: [], pinces: [], decoupes: [] }, motif: 'uni', echelle: '1', contraste: [], ...ETOFFE, laize: '140', sens: false };
 /** Vêtements d'une même famille : on garde les manches, le col et la longueur en passant de l'un à l'autre. */
 const FAMILLE = ['jupe', 'robe', 'trapeze', 'haut', 'top'];
 const CURSEURS = [['largeurBas', 'Tour du bas de jambe', 'cm', 1], ['evasement', 'Évasement', '°', 1], ['longueur', 'Longueur sous la taille', 'cm', 1], ['aisanceHanches', 'Aisance aux hanches', 'cm', 0.5], ['fronces', 'Ampleur des fronces', '×', 0.1], ['fente', 'Fente au dos', 'cm', 1], ['volant', 'Volant en bas', 'cm', 1], ['ampleurVolant', 'Ampleur du volant', '×', 0.1]];
@@ -58,6 +60,7 @@ function valider(e) {
   r.auto = e.auto !== false;
   r.retouches = nettoyerRetouches(e.retouches);
   r.pincements = nettoyerPincements(e.pincements, r.vetement);
+  r.libre = nettoyerLibre(e.libre, r.vetement);
   if (+e.laize >= 50 && +e.laize <= 320) r.laize = String(Math.round(e.laize));
   r.sens = e.sens === true;
   return r;
@@ -68,7 +71,7 @@ let etat = valider(enregistre()), patron = tracer(etat), plan, plan2;
 const contrastes = () => { const p = partiesPossibles(patron); return etat.contraste.filter((k) => p.includes(k)); };
 function planifier() { const r = plansDeCoupe(patron, +etat.laize, etat.sens, contrastes()); plan = r.contraste || !r.coupes ? r.principal : null; plan2 = r.contraste; }
 planifier();
-let corps, maille, sim, effort = 0, avant = 0, vue, attente, carnet;
+let editeur = null, corps, maille, sim, effort = 0, avant = 0, vue, attente, carnet;
 let choisi = -1, ajuste = false, mode = 'vetement', poignees = [], tenue = null, attendue = null;
 const pile = []; // réglages d'avant chaque geste
 let cible = 'couleur', tension = false, onglet = '3d', page = 'modele', reveil = true;
@@ -185,7 +188,11 @@ function montrerRetouches() {
   $('a-ailleurs').hidden = !ailleurs;
   $('a-ailleurs').textContent = ailleurs > 1 ? `${ailleurs} autres retouches sont gardées pour les vêtements qu'elles concernent.` : 'Une autre retouche est gardée pour les vêtements qu\'elle concerne.';
   $('sans-retouches').hidden = !n && !ailleurs;
-  $('a-avant').hidden = !n;
+  const dessine = !vide(etat.libre);
+  $('a-avant').hidden = !n && !dessine; $('a-avant').lastChild.textContent = dessine ? 'Tracé d’origine' : 'Tracé avant retouches';
+  const perdu = patron.demis.some((q) => q.refus), sans = patron.decoupes.filter((d) => !d).length;
+  $('a-refus').hidden = !perdu && !sans;
+  $('a-refus').textContent = perdu ? 'Avec ces réglages, le dessin libre ne tient plus sur une pièce : elle garde son tracé d’origine.' : 'Une découpe ne tient plus avec ces réglages : elle est laissée de côté.';
 }
 
 const lieuPince = (d) => `${d.dos ? 'Dos' : 'Devant'}${d.cote ? ', couture de côté' : ''}, ${Math.abs(d.y) < 1 ? 'à la taille' : `${fmt(Math.abs(d.y), 0)} cm ${d.y < 0 ? 'au-dessus' : 'sous'} de la taille`.replace('sous de', 'sous')}`;
@@ -207,7 +214,7 @@ function etiquette(titre, x, y, l, h) {
 
 const dessins = {
   '3d': () => { vue?.taille(); reveil = true; },
-  patron: () => { $('planche').innerHTML = svgPatron(patron, 95); },
+  patron: () => { if (editeur?.ouvert) editeur.peindre(); else $('planche').innerHTML = svgPatron(patron, 95); if (editeur?.ouvert) { vue?.taille(); reveil = true; } },
   coupe() {
     if (!plan) { $('plan').innerHTML = `<p>Une pièce est plus large que ce tissu de ${etat.laize} cm. Choisissez un tissu plus large ou réduisez l'ampleur.</p>`; return; }
     const dl = patron.doublures.length ? planDeCoupe({ pieces: patron.doublures }, 140) : null, fin = dl ? `<h2>Doublure, en 140 cm</h2>${this.unPlan(dl, Math.min(1, dl.metrage / plan.metrage))}` : '';
@@ -271,8 +278,8 @@ function changer(maj, coudre = true) {
 
 const recolorer = (maj) => { changer(maj, false); habiller(); };
 /** Réglages de départ d'un vêtement, avec sa matière conseillée. */
-const demarrer = (vetement, genre) => ({ ...depart(vetement, genre, etat.hautHanches), pincements: [], ...(etat.auto ? { tissu: TISSU_CONSEILLE[vetement] ?? 'popeline' } : {}) });
-const CLES_TENUE = [...Object.keys(depart('robe', 'femme')), 'largeurBas', 'fronces', 'ampleurVolant', 'pincements'];
+const demarrer = (vetement, genre) => ({ ...depart(vetement, genre, etat.hautHanches), pincements: [], libre: DEPART.libre, ...(etat.auto ? { tissu: TISSU_CONSEILLE[vetement] ?? 'popeline' } : {}) });
+const CLES_TENUE = [...Object.keys(depart('robe', 'femme')), 'largeurBas', 'fronces', 'ampleurVolant', 'pincements', 'libre'];
 /** Passe d'une personne à l'autre : chaque genre garde ses dernières mesures et son dernier vêtement. */
 function mesurer(m) {
   const genre = m.genre === 'homme' ? 'homme' : 'femme', garde = lire(CLE_MESURES);
@@ -385,8 +392,9 @@ $('reinit').addEventListener('click', () => {
 
 // Vues du modèle.
 function montrer(o) {
+  if (editeur?.ouvert && o !== 'patron') editeur.ouvrir(false);
   onglet = o;
-  for (const k of VUES) { $('vue-' + k).hidden = k !== o; $('onglet-' + k).setAttribute('aria-selected', k === o); $('onglet-' + k).tabIndex = k === o ? 0 : -1; }
+  for (const k of VUES) { $('vue-' + k).hidden = k !== o && !(k === '3d' && editeur?.ouvert); $('onglet-' + k).setAttribute('aria-selected', k === o); $('onglet-' + k).tabIndex = k === o ? 0 : -1; }
   dessins[o]();
 }
 VUES.forEach((k, i) => {
@@ -396,6 +404,20 @@ VUES.forEach((k, i) => {
     if (s) { const v = VUES[(i + s + VUES.length) % VUES.length]; montrer(v); $('onglet-' + v).focus(); }
   });
 });
+// Dessiner sur le patron, avec l'essayage à côté.
+editeur = monterEditeur({
+  etat: () => etat, patron: () => patron, changer: (maj) => changer(maj), retenir, defaire, peutDefaire: () => pile.some(ici),
+  tourner: (dos) => { vue?.cadrer(dos ? Math.PI : 0); reveil = true; },
+  basculer(oui) {
+    if (oui && ajuste) ajuster(false);
+    if (oui && $('pieces').getAttribute('aria-pressed') === 'true') { $('pieces').setAttribute('aria-pressed', false); vue?.eclater(false); }
+    document.documentElement.classList.toggle('edition', oui);
+    montrer('patron');
+    if (oui) $('ed-fin').focus({ preventScroll: true }); else $('modifier').focus({ preventScroll: true });
+  },
+});
+$('modifier').addEventListener('click', () => editeur.ouvrir(true));
+$('modifier2').addEventListener('click', () => { editeur.ouvrir(true); if (scrollY) scrollTo(0, 0); });
 // Ajuster sur le mannequin : des poignées à tirer, sur le vêtement ou sur le corps.
 const repos = () => (!ajuste ? 'Glissez pour tourner' : mode === 'pince' ? 'Touchez le tissu à pincer' : 'Tirez une poignée');
 const PAS = Object.fromEntries([...CURSEURS, ...MANCHE, ...HAUT].map(([k, , , pas]) => [k, pas]));
@@ -491,7 +513,7 @@ function chiffrer() {
     el.querySelector('b').textContent = dire(h, v); h.mot = 0;
     for (const [k, t] of [['label', h.nom], ['valuemin', min], ['valuemax', max], ['valuenow', v], ['valuetext', dire(h, v)]]) el.setAttribute('aria-' + k, t);
   }
-  $('annuler').disabled = !pile.some((o) => o.pour === etat.genre + etat.vetement);
+  $('annuler').disabled = !pile.some(ici);
 }
 
 /** À chaque image, les poignées suivent le tissu et se cachent quand on ne peut pas les tirer d'ici. */
@@ -524,6 +546,15 @@ function suivre() {
   $('fil').hidden = !tenue || !!tenue.h.type;
 }
 
+const ici = (o) => o.pour === etat.genre + etat.vetement;
+/** Revient au réglage d'avant le dernier geste, sur l'essayage comme sur le patron. */
+function defaire() {
+  const i = pile.findLastIndex(ici);
+  if (i < 0) return;
+  const [o] = pile.splice(i, 1);
+  changer(o.avant); choisi = Math.min(choisi, etat.pincements.length - 1);
+  if (ajuste) placer();
+}
 /** Retient la valeur d'avant ; une suite de petits coups de clavier compte pour un seul geste. */
 function retenir(cle, avant, clavier) {
   const d = pile.at(-1), t = performance.now(), pour = etat.genre + etat.vetement;
@@ -591,10 +622,7 @@ $('poignees').addEventListener('click', (e) => {
 $('modes').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b?.dataset.mode) { mode = b.dataset.mode; presser('[data-mode]', (q) => q === b); ajuster(true); }
-  if (b?.id === 'annuler') {
-    const i = pile.findLastIndex((o) => o.pour === etat.genre + etat.vetement);
-    if (i >= 0) { const [o] = pile.splice(i, 1); changer(o.avant); choisi = Math.min(choisi, etat.pincements.length - 1); placer(); }
-  }
+  if (b?.id === 'annuler') defaire();
 });
 
 const calme = matchMedia('(prefers-reduced-motion: reduce)');
@@ -682,7 +710,7 @@ function image(heure = 0) {
   requestAnimationFrame(image);
   const tranche = Math.min(40, Math.max(9, (heure - avant) * 0.5)); // part du calcul dans chaque image
   avant = heure;
-  if (page !== 'modele' || onglet !== '3d' || !sim) return;
+  if (page !== 'modele' || (onglet !== '3d' && !editeur.ouvert) || !sim) return;
   let bouge = false;
   if (!fini()) {
     const t = performance.now(), n = sim.images;

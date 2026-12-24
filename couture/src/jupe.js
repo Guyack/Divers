@@ -3,6 +3,7 @@
 // On trace d'abord une jupe droite avec ses pinces. L'évasement se fait comme à la main :
 // on ferme les pinces en pivotant sur leur pointe, ce qui ouvre le bas, puis, si on veut
 // plus d'ampleur, on écarte le patron en pivotant sur la ligne de taille.
+import { modifier } from './libre.js';
 import {
   IDENTITE, appliquer, bezier, boite, composer, couper, courbeTangente, croiser, decaler, dist,
   lerp, longueur, pivot, pointA, reechantillonner, refleter, sansBoucles, tourner, unitaire,
@@ -325,7 +326,10 @@ export function contourCoupe(bords) {
     }
   }
   for (let i = 0; i < n; i++) out.push(...debut[i], ...dec[i].slice(1, -1), ...fin[i]);
-  return sansBoucles(out.filter((q, i) => dist(q, out[(i + 1) % out.length]) > 1e-4));
+  const contour = sansBoucles(out.filter((q, i) => dist(q, out[(i + 1) % out.length]) > 1e-4));
+  // Sur la pliure, rien ne dépasse, même quand le bas ou l'encolure y arrive en biais.
+  if (!bords.some((b) => b.nom === 'milieu' && !b.marge && b.pts.every((q) => Math.abs(q[0]) < 1e-6)) || contour.every((q) => q[0] > -1e-6)) return contour;
+  return contour.flatMap((a, i) => { const b = contour[(i + 1) % contour.length]; return [...(a[0] >= 0 ? [a] : []), ...(a[0] >= 0 !== b[0] >= 0 ? [lerp(a, b, a[0] / (a[0] - b[0]))] : [])]; });
 }
 
 export const PATTE = 1.5; // demi-largeur de la patte de boutonnage
@@ -351,7 +355,7 @@ export const margeMilieu = (p, dos) => (auPli(p, dos) ? 0 : dos ? p.margeDos : p
 function pieceQuart(q, p, seule) {
   const taille = [];
   q.taille.forEach((t, i) => { taille.push(...t); if (q.pinces[i]) taille.push(q.pinces[i].cap); });
-  const yHaut = q.milieu[0][1], L = p.longueur;
+  const yHaut = q.milieu[0][1], L = q.milieu[1][1];
   let bords = [
     { nom: 'taille', pts: taille, marge: p.marge },
     { nom: 'cote', pts: q.cote, marge: p.marge },
@@ -409,7 +413,9 @@ export function tracerBas(p, seule, placePince) {
   // Pas assez d'écart pour une vraie pince devant : tout passe dans le côté.
   if (D - 1 - cote < 0.8) cote = D - 1;
   const devant = quart(p, false, cote, placePince), dos = quart(p, true, cote);
+  const traces = [devant.longTaille, dos.longTaille]; // ce que le corsage doit retrouver, avant toute modification
+  modifier([devant, dos], p);
   const pieces = [pieceQuart(devant, p, seule), pieceQuart(dos, p, seule)];
   if (seule) pieces.push(pieceCeinture(p, devant.longTaille, dos.longTaille));
-  return { devant, dos, pieces, tourBas: 2 * (longueur(devant.ourlet) + longueur(dos.ourlet)), tourTaille: 2 * (devant.longTaille + dos.longTaille) };
+  return { devant, dos, pieces, traces, tourBas: 2 * (longueur(devant.ourlet) + longueur(dos.ourlet)), tourTaille: 2 * (devant.longTaille + dos.longTaille) };
 }
