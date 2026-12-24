@@ -2,6 +2,7 @@
 import { longueur } from './geom.js';
 import { PATTE, colDebout, jambes, manteau, nettoyer, sansTaille, tracerBas } from './jupe.js';
 import { actives, corriger, nettoyerRetouches } from './retouches.js';
+import { appliquerPincements, nettoyerPincements } from './pincer.js';
 import { tracerPantalon } from './pantalon.js';
 import { tracerCorsage, tracerLong } from './corsage.js';
 import { ajoutsManteau, boutonsManteau, pansManteau, pocheRabat, tracerColTailleur } from './manteau.js';
@@ -43,8 +44,9 @@ export function tracer(reglages) {
   const mesures = { ...nettoyer(reglages), retouches: nettoyerRetouches(reglages?.retouches) }, p = corriger(mesures), laize = Number(reglages?.laize) || 140;
   // Le volant fait partie de la longueur demandée.
   const b = base({ ...p, longueur: p.longueur - p.volant }), { haut, bas } = b;
+  const pincements = nettoyerPincements(reglages?.pincements, p.vetement), pinces = appliquerPincements(b, p, pincements);
   const ajouts = [], boutons = [], traits = [], pieces = [...b.pieces, ...(b.details ?? [])], zone = bas.devant.zone;
-  const r = { params: p, mesures, retouches: actives(mesures), lBas: p.longueur - p.volant, demis: b.demis, pieces, ceinture: !haut, biais: b.biais, chiffres: b.chiffres, ajouts, boutons, traits, principales: b.pieces.filter((q) => q.id !== 'ceinture') };
+  const r = { params: p, mesures, retouches: actives(mesures), lBas: p.longueur - p.volant, demis: b.demis, pieces, ceinture: !haut, biais: b.biais, chiffres: b.chiffres, ajouts, boutons, traits, pincements: pinces, principales: b.pieces.filter((q) => q.id !== 'ceinture') };
 
   if (haut && p.manche !== 'sans') { r.manche = tracerManche(p, haut.devant, haut.dos); pieces.push(...r.manche.pieces); }
   if (p.col === 'tailleur') { r.col = tracerColTailleur(p, haut.devant, haut.dos, faire); pieces.push(...r.col.pieces); }

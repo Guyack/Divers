@@ -13,17 +13,18 @@ function dedans(p, poly) {
 }
 
 /** Triangule un contour ; ajoute des points intérieurs en quinconce tous les `pas` cm. */
-function trianguler(contour, pas) {
-  const pts = contour.map((p) => [...p]);
+function trianguler(contour, pas, trous = []) {
+  const pts = [...contour, ...trous.flat()].map((p) => [...p]);
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const dy = pas * 0.866, seuil = pas * 0.62;
   let rang = 0;
   for (let y = y0 + dy * 0.7; y < y1; y += dy, rang++) for (let x = x0 + (rang % 2 ? pas / 2 : 0); x < x1; x += pas) {
     const p = [x, y];
-    if (dedans(p, contour) && contour.every((q) => dist(p, q) > seuil)) pts.push(p);
+    if (dedans(p, contour) && trous.every((t) => !dedans(p, t) && t.every((q) => dist(p, q) > seuil)) && contour.every((q) => dist(p, q) > seuil)) pts.push(p);
   }
-  const bords = contour.map((_, i) => [i, (i + 1) % contour.length]);
+  let base = 0;
+  const bords = [contour, ...trous].flatMap((c) => { const b = base; base += c.length; return c.map((_, i) => [b + i, b + ((i + 1) % c.length)]); });
   return { pts, tris: cdt2d(pts, bords, { exterior: false }) };
 }
 
@@ -70,7 +71,18 @@ function mailleDemi(q, points, pas) {
   const der = q.bords.at(-1).nom;
   contour.pop(); info.pop();
   bord[der][bord[der].length - 1] = 0;
-  return { ...trianguler(contour, pas), bord, info, pinces, nb: contour.length };
+  // Pinces en losange : un trou dont les deux lèvres se cousent.
+  const trous = (q.losanges ?? []).map(({ haut, droite, bas, gauche }) => {
+    const n = Math.max(2, Math.round(dist(haut, droite) / pas)), levre = (c) => [...Array.from({ length: n }, (_, i) => lerp(haut, c, (i + 1) / n)), ...Array.from({ length: n - 1 }, (_, i) => lerp(c, bas, (i + 1) / n))], d = levre(droite);
+    return { n: d.length, pts: [haut, ...d, bas, ...levre(gauche).reverse()] };
+  });
+  let depart = contour.length;
+  for (const t of trous) {
+    const h = depart, k = t.n, suite = (f) => [h, ...Array.from({ length: k }, (_, i) => f(i)), h + k + 1];
+    pinces.push({ droite: suite((i) => h + 1 + i), gauche: suite((i) => h + 2 * k + 1 - i) });
+    depart += t.pts.length;
+  }
+  return { ...trianguler(contour, pas, trous.map((t) => t.pts)), bord, info, pinces, nb: contour.length };
 }
 
 /** Largeur d'un quart à la hauteur y, lue sur la couture de côté. */
@@ -114,6 +126,22 @@ export function reprendre(neuve, ancienne, x) {
   for (let i = 0; i < d.length; i++) positions[i] += d[i] / (nb[(i / 3) | 0] || 1);
   neuve.repris = true;
   return true;
+}
+
+/** Premier tissu touché par un rayon : la pièce et l'endroit du patron, ou null. */
+export function toucher(m, x, o, d) {
+  let loin = Infinity, r = null;
+  m.tris.forEach(([a, b, c], n) => {
+    const e = [0, 1, 2].map((k) => x[3 * b + k] - x[3 * a + k]), f = [0, 1, 2].map((k) => x[3 * c + k] - x[3 * a + k]), t = [0, 1, 2].map((k) => o[k] - x[3 * a + k]);
+    const h = [d[1] * f[2] - d[2] * f[1], d[2] * f[0] - d[0] * f[2], d[0] * f[1] - d[1] * f[0]], det = e[0] * h[0] + e[1] * h[1] + e[2] * h[2];
+    if (Math.abs(det) < 1e-9) return;
+    const u = (t[0] * h[0] + t[1] * h[1] + t[2] * h[2]) / det, q = [t[1] * e[2] - t[2] * e[1], t[2] * e[0] - t[0] * e[2], t[0] * e[1] - t[1] * e[0]], v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det, l = (f[0] * q[0] + f[1] * q[1] + f[2] * q[2]) / det;
+    if (u < 0 || v < 0 || u + v > 1 || l <= 0 || l >= loin) return;
+    loin = l; r = [n, u, v];
+  });
+  if (!r) return null;
+  const [n, u, v] = r, [i, j, k] = m.triPlat[n], pc = m.pieces.find((q) => i >= q.base && i < q.base + q.pts.length), [A, B, C] = [i, j, k].map((g) => pc.pts[g - pc.base]);
+  return { pc, loin, p: [0, 1].map((c) => A[c] * (1 - u - v) + B[c] * u + C[c] * v) };
 }
 
 /** Points d'un fil du col tailleur, de l'encolure au bord. */

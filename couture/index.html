@@ -36,7 +36,7 @@
         </div>
         <div id="poignees" hidden><i id="fil" hidden></i></div>
         <div id="modes" role="group" aria-label="Ce que l'on ajuste" hidden>
-          <button data-mode="vetement" aria-pressed="true">Vêtement</button><button data-mode="corps" aria-pressed="false">Mannequin</button>
+          <button data-mode="vetement" aria-pressed="true">Vêtement</button><button data-mode="corps" aria-pressed="false">Mannequin</button><button data-mode="pince" aria-pressed="false">Pincer</button>
           <button id="annuler" disabled>Annuler</button>
         </div>
         <p id="legende" hidden><span>Souple</span><i></i><span>Tendu (6 %)</span></p>
@@ -153,6 +153,13 @@
         <div id="defauts"></div>
         <p class="aide" id="a-ailleurs" hidden></p>
         <button type="button" id="sans-retouches" class="discret" hidden>Enlever toutes les retouches</button>
+      </fieldset>
+      <fieldset>
+        <legend>Pincements</legend>
+        <p class="aide">Sur l'essayage, « Ajuster » puis « Pincer » : touchez le tissu qui flotte. Au milieu d'une pièce, il devient une pince ; près du côté, c'est la couture qui se resserre. Les deux moitiés du vêtement changent ensemble.</p>
+        <div id="pincements"></div>
+        <div class="choix deux-choix"><button type="button" data-pincer="devant">Ajouter devant</button><button type="button" data-pincer="dos">Ajouter au dos</button></div>
+        <p class="aide" id="msg-pince" role="status"></p>
       </fieldset>
       <fieldset>
         <legend>Garder avec la personne</legend>

@@ -19,6 +19,11 @@ function dessiner(piece, infos, gros = 1, avant = false) {
   if (avant && piece.avant) t('avant', piece.avant, true);
   t('couture', piece.couture, true);
   for (const q of piece.pinces) { t('pince', [q.A, q.T, q.B]); t('repere', [[q.T[0] - 0.3, q.T[1]], [q.T[0] + 0.3, q.T[1]]]); }
+  for (const q of piece.losanges ?? []) {
+    t('pince', [q.haut, q.droite, q.bas, q.gauche], true); t('pince', [q.haut, q.bas]);
+    for (const [x, y] of [q.haut, q.bas]) t('repere', [[x - 0.3, y], [x + 0.3, y]]);
+    textes.push({ x: q.droite[0] + 0.4, y: q.droite[1], s: `Pince ${fmt(q.droite[0] - q.gauche[0])} cm`, c: 0.4 });
+  }
   for (const c of piece.crans) for (const k of c.double ? [-0.2, 0.2] : [0]) {
     const o = [c.p[0] - c.d[1] * k, c.p[1] + c.d[0] * k];
     t('repere', [o, [o[0] + c.d[0] * c.l, o[1] + c.d[1] * c.l]]);

@@ -41,6 +41,14 @@ button[aria-pressed=true],.choix button[aria-pressed=true]{background:var(--metr
 .poignee.tenue svg{width:34px;height:34px}
 .poignee:focus-visible{outline:0;box-shadow:none}
 .poignee:focus-visible svg{outline:3px solid var(--encre);outline-offset:3px}
+.poignee[aria-pressed=true]{background:none}
+.epingle svg{width:20px;height:20px;background:#b3203f;stroke:none}
+.epingle.choisie svg{width:26px;height:26px}
+.retirer svg{background:var(--fond);stroke:var(--encre)}
+.pincer #toile canvas{cursor:crosshair}
+.pincement{border-bottom:1px solid var(--trait);padding:8px 0 12px}
+.pincement p{display:flex;justify-content:space-between;align-items:center;margin:0;font-weight:500}
+#pincements{margin-bottom:12px;clear:both}
 #fil{position:absolute;left:0;top:0;height:0;border-top:2px dashed var(--encre);transform-origin:0 0}
 #legende i{width:90px;height:12px;background:linear-gradient(90deg,#f4efe6,#f6d55c 17%,#e8622c 50%,#9c1230)}
 .feuille{overflow:auto;padding:20px}
@@ -81,7 +89,8 @@ input[type=color]{padding:4px}
   .outils{gap:4px;left:6px;right:6px}
   .outils button{padding:0 7px;font-size:15px}
   .ajuste #pieces,.ajuste #tension{display:none}
-  .ajuste #etat{max-width:calc(100% - 288px);font-size:14px;left:12px}
+  .ajuste #etat{max-width:none;top:60px;left:12px;right:12px;font-size:14px}
+  #modes{left:6px;right:6px;justify-content:center;gap:4px}
   #modes button{padding:0 9px;font-size:15px}
   .poignee:not(.tenue,.montree,:focus-visible) span{display:none}
 }

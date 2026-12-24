@@ -1,7 +1,7 @@
 import { BORNES, CHOIX, DEFAUT, GENRES, POSSIBLE, TISSU_CONSEILLE, UTILE, VETEMENTS, colLibre, court, depart, enBas, fmt, jambes, manteau, mesuresStandard, nettoyer, permis, sansTaille } from './jupe.js';
 import { PARTIES, partiesPossibles, tracer } from './modele.js';
 import { creerCorps } from './corps.js';
-import { mailler, raffiner, reprendre } from './maillage.js';
+import { mailler, raffiner, reprendre, toucher } from './maillage.js';
 import { creerSimulation } from './simulation.js';
 import { COULEURS, ECHELLES, MOTIFS, TISSUS, echantillon } from './tissus.js';
 import { FORMATS, pdfPatron, svgPatron } from './impression.js';
@@ -14,7 +14,8 @@ import { STYLES } from './manteau.js';
 import { $, confirmer, enregistrer, esc } from './ecran.js';
 import { changerSorte, mesurerPhoto, oublierPhoto, photo, prendrePhoto, retrouverPhoto } from './photo.js';
 import { RETOUCHES, ZONES, actives, croquis, nettoyerRetouches } from './retouches.js';
-import { poigneesCorps, poigneesVetement, tirer } from './poignees.js';
+import { LONG, NOMBRE, PRISE, nettoyerPincements, situer, zonesDe } from './pincer.js';
+import { poigneesCorps, poigneesPince, poigneesVetement, tirer } from './poignees.js';
 import { creerVue } from './vue3d.js';
 
 const CLE = 'atelier-jupe'; // nom d'origine, gardé pour retrouver les réglages déjà enregistrés
@@ -31,7 +32,7 @@ const JAMBES = { pantalon: { Étroites: 34, Droites: 40, Larges: 56 }, short: { 
 const ETOFFE = { couleur: '#0f5c66', couleur2: '#fbf9f4', couleurContraste: '#e6b3b0', couleurBouton: '#fbf9f4' };
 const CIBLES = { couleur: ['Tissu', () => true], couleur2: ['Motif', () => SI.imprime(etat)], couleurContraste: ['Contraste', () => contrastes().length > 0], couleurBouton: ['Boutons', () => patron.boutons.length > 0] };
 /** auto : la matière suit le vêtement tant que la personne n'en a pas choisi une. */
-const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline', auto: true, retouches: {}, motif: 'uni', echelle: '1', contraste: [], ...ETOFFE, laize: '140', sens: false };
+const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline', auto: true, retouches: {}, pincements: [], motif: 'uni', echelle: '1', contraste: [], ...ETOFFE, laize: '140', sens: false };
 /** Vêtements d'une même famille : on garde les manches, le col et la longueur en passant de l'un à l'autre. */
 const FAMILLE = ['jupe', 'robe', 'trapeze', 'haut', 'top'];
 const CURSEURS = [['largeurBas', 'Tour du bas de jambe', 'cm', 1], ['evasement', 'Évasement', '°', 1], ['longueur', 'Longueur sous la taille', 'cm', 1], ['aisanceHanches', 'Aisance aux hanches', 'cm', 0.5], ['fronces', 'Ampleur des fronces', '×', 0.1], ['fente', 'Fente au dos', 'cm', 1], ['volant', 'Volant en bas', 'cm', 1], ['ampleurVolant', 'Ampleur du volant', '×', 0.1]];
@@ -56,6 +57,7 @@ function valider(e) {
   r.contraste = Array.isArray(e.contraste) ? Object.keys(PARTIES).filter((k) => e.contraste.includes(k)) : [];
   r.auto = e.auto !== false;
   r.retouches = nettoyerRetouches(e.retouches);
+  r.pincements = nettoyerPincements(e.pincements, r.vetement);
   if (+e.laize >= 50 && +e.laize <= 320) r.laize = String(Math.round(e.laize));
   r.sens = e.sens === true;
   return r;
@@ -67,7 +69,7 @@ const contrastes = () => { const p = partiesPossibles(patron); return etat.contr
 function planifier() { const r = plansDeCoupe(patron, +etat.laize, etat.sens, contrastes()); plan = r.contraste || !r.coupes ? r.principal : null; plan2 = r.contraste; }
 planifier();
 let corps, maille, sim, effort = 0, avant = 0, vue, attente, carnet;
-let ajuste = false, mode = 'vetement', poignees = [], tenue = null, attendue = null;
+let choisi = -1, ajuste = false, mode = 'vetement', poignees = [], tenue = null, attendue = null;
 const pile = []; // réglages d'avant chaque geste
 let cible = 'couleur', tension = false, onglet = '3d', page = 'modele', reveil = true;
 
@@ -158,7 +160,7 @@ function afficher() {
   for (const b of document.querySelectorAll('[data-cle]')) b.hidden = !permis(etat, b.dataset.cle, b.dataset.valeur);
   for (const e of document.querySelectorAll('[data-si]')) e.hidden = !SI[e.dataset.si](etat);
   $('standard').value = GENRES[etat.genre].tailles.find((t) => Object.entries(mesuresStandard(t, etat.genre)).every(([k, v]) => Math.abs(etat[k] - v) < 0.01)) ?? '';
-  montrerRetouches();
+  montrerRetouches(); montrerPincements();
   $('c-bas').textContent = `${fmt(patron.chiffres.tourBas, 0)} cm`;
   $('t-bas').textContent = jambes(etat.vetement) ? 'Bas de jambe' : 'Tour du bas';
   $('c-metrage').textContent = plan ? `${fmt(plan.metrage / 100, 2)}${plan2 ? ` + ${fmt(plan2.metrage / 100, 2)}` : ''} m` : 'Trop étroit';
@@ -184,6 +186,17 @@ function montrerRetouches() {
   $('a-ailleurs').textContent = ailleurs > 1 ? `${ailleurs} autres retouches sont gardées pour les vêtements qu'elles concernent.` : 'Une autre retouche est gardée pour les vêtements qu\'elle concerne.';
   $('sans-retouches').hidden = !n && !ailleurs;
   $('a-avant').hidden = !n;
+}
+
+const lieuPince = (d) => `${d.dos ? 'Dos' : 'Devant'}${d.cote ? ', couture de côté' : ''}, ${Math.abs(d.y) < 1 ? 'à la taille' : `${fmt(Math.abs(d.y), 0)} cm ${d.y < 0 ? 'au-dessus' : 'sous'} de la taille`.replace('sous de', 'sous')}`;
+function montrerPincements() {
+  const l = etat.pincements, html = l.map((_, i) => `<div class="pincement"><p><span></span><button type="button" data-retirer="${i}">Retirer</button></p>${[['prise', 'Prise', PRISE, 0.5], ['long', 'Longueur', LONG, 1]].map(([k, t, b, pas]) => `<div class="curseur"><label for="${k}-${i}">${t}</label><output id="o-${k}-${i}" for="${k}-${i}"></output><input type="range" id="${k}-${i}" data-pince="${i}" data-champ="${k}" min="${b[0]}" max="${b[1]}" step="${pas}"></div>`).join('')}</div>`).join('');
+  if ($('pincements').dataset.vu !== html) { $('pincements').innerHTML = html; $('pincements').dataset.vu = html; }
+  l.forEach((d, i) => {
+    $('pincements').children[i].querySelector('span').textContent = lieuPince(d) + (patron.pincements[i] ? '' : ' : plus de place ici');
+    for (const k of ['prise', 'long']) { $(`${k}-${i}`).value = d[k]; $(`o-${k}-${i}`).textContent = `${fmt(d[k])} cm`; }
+  });
+  for (const b of document.querySelectorAll('[data-pincer]')) b.disabled = l.length >= NOMBRE;
 }
 
 /** Nom d'une pièce, tourné ou réduit pour rester dedans. */
@@ -258,8 +271,8 @@ function changer(maj, coudre = true) {
 
 const recolorer = (maj) => { changer(maj, false); habiller(); };
 /** Réglages de départ d'un vêtement, avec sa matière conseillée. */
-const demarrer = (vetement, genre) => ({ ...depart(vetement, genre, etat.hautHanches), ...(etat.auto ? { tissu: TISSU_CONSEILLE[vetement] ?? 'popeline' } : {}) });
-const CLES_TENUE = [...Object.keys(depart('robe', 'femme')), 'largeurBas', 'fronces', 'ampleurVolant'];
+const demarrer = (vetement, genre) => ({ ...depart(vetement, genre, etat.hautHanches), pincements: [], ...(etat.auto ? { tissu: TISSU_CONSEILLE[vetement] ?? 'popeline' } : {}) });
+const CLES_TENUE = [...Object.keys(depart('robe', 'femme')), 'largeurBas', 'fronces', 'ampleurVolant', 'pincements'];
 /** Passe d'une personne à l'autre : chaque genre garde ses dernières mesures et son dernier vêtement. */
 function mesurer(m) {
   const genre = m.genre === 'homme' ? 'homme' : 'femme', garde = lire(CLE_MESURES);
@@ -297,6 +310,7 @@ form.addEventListener('input', (e) => {
   const c = e.target, k = c.id;
   if (k === 'nom-projet' || k === 'nom-personne' || k === 'photo-fichier') return;
   if (k === 'photo-cm') { const v = parseFloat(c.value); if (v >= 2 && v <= 200) { direPhoto(mesurerPhoto(v)); recolorer({}); } return; }
+  if (c.dataset.pince) { changer(changerPince(+c.dataset.pince, { [c.dataset.champ]: +c.value })); return; }
   if (c.dataset.retouche) { changer({ retouches: { ...etat.retouches, [c.dataset.retouche]: +c.value } }); return; }
   if (k === 'standard') { if (c.value) changer(mesuresStandard(+c.value, etat.genre)); return; }
   if (k === 'libre') { recolorer(teindre(c.value)); return; }
@@ -321,6 +335,11 @@ form.addEventListener('click', (e) => {
     document.querySelector(`[data-defaut="${k}"]`).focus({ preventScroll: true });
   }
   if (b.id === 'sans-retouches' && confirmer(b)) { changer({ retouches: {} }); $('volet-retouches').focus({ preventScroll: true }); }
+  if (b.dataset.retirer) { retirerPince(+b.dataset.retirer); document.querySelector('[data-pincer]').focus({ preventScroll: true }); }
+  if (b.dataset.pincer) {
+    const dos = b.dataset.pincer === 'dos', zone = zonesDe(etat.vetement)[0], ok = ajouterPince({ zone, dos, f: 0.5, y: zone === 'corsage' ? -10 : zone === 'long' ? 0 : 14, cote: false, s: 1 });
+    $('msg-pince').textContent = ok ? 'Pincement ajouté.' : SANS_PLACE;
+  }
   if (genre) mesurer({ genre });
   if (jambe) changer({ largeurBas: JAMBES[etat.vetement][jambe] });
   if (tissu) { changer({ tissu, auto: false, ...(TISSUS[tissu].sens ? { sens: true } : {}) }); habiller(); }
@@ -378,19 +397,59 @@ VUES.forEach((k, i) => {
   });
 });
 // Ajuster sur le mannequin : des poignées à tirer, sur le vêtement ou sur le corps.
-const repos = () => (ajuste ? 'Tirez une poignée' : 'Glissez pour tourner');
+const repos = () => (!ajuste ? 'Glissez pour tourner' : mode === 'pince' ? 'Touchez le tissu à pincer' : 'Tirez une poignée');
 const PAS = Object.fromEntries([...CURSEURS, ...MANCHE, ...HAUT].map(([k, , , pas]) => [k, pas]));
-const limites = ({ cle, min = -Infinity }) => ({ min: Math.max(min, +$(cle).min), max: +$(cle).max, pas: PAS[cle] ?? 0.5 });
-const vaut = (h) => Math.max(etat[h.cle], h.min ?? -Infinity);
+const limites = ({ cle, i, min = -Infinity }) => (i !== undefined ? { min: (cle === 'prise' ? PRISE : LONG)[0], max: (cle === 'prise' ? PRISE : LONG)[1], pas: cle === 'prise' ? 0.5 : 1 } : { min: Math.max(min, +$(cle).min), max: +$(cle).max, pas: PAS[cle] ?? 0.5 });
+const vaut = (h) => (h.i !== undefined ? etat.pincements[h.i]?.[h.cle] ?? 0 : Math.max(etat[h.cle], h.min ?? -Infinity));
+/** Réglage à changer pour donner v à une poignée, et état à remettre pour l'annuler. */
+const changerPince = (i, maj) => ({ pincements: etat.pincements.map((q, k) => (k === i ? { ...q, ...maj } : q)) });
+const maj = (h, v) => (h.i !== undefined ? changerPince(h.i, { [h.cle]: v }) : { [h.cle]: v });
+const avantDe = (h) => (h.i !== undefined ? { pincements: etat.pincements } : { [h.cle]: etat[h.cle] });
+
+const SANS_PLACE = 'Pas assez de place ici pour une pince.';
+function ajouterPince(d) {
+  if (etat.pincements.length >= NOMBRE) return false;
+  const pincements = etat.pincements, i = pincements.length;
+  changer({ pincements: [...pincements, { prise: 2, long: d.cote ? 24 : 14, ...d }] });
+  if (!patron.pincements[i]) { changer({ pincements }); return false; }
+  retenir('ajout', { pincements }); choisi = i; chiffrer();
+  return true;
+}
+function retirerPince(i) {
+  retenir('retrait', { pincements: etat.pincements }); choisi = -1;
+  changer({ pincements: etat.pincements.filter((_, k) => k !== i) });
+}
+/** Place touchée sur le vêtement, ou rien si cette pièce ne se pince pas. */
+function viser(e) {
+  const r = $('toile').getBoundingClientRect(), t = toucher(maille, sim.x, ...vue.rayon(e.clientX - r.left, e.clientY - r.top));
+  const q = t && patron.demis.find((d) => (d.zone === 'long' ? 'corsage' : d.zone) === t.pc.nom && d.zone !== 'volant' && d.dos === t.pc.dos);
+  return q ? { ...situer(q, t.p), s: t.pc.signe } : t && { rate: true };
+}
+let appui = null;
+$('toile').addEventListener('pointerdown', (e) => { appui = ajuste && mode === 'pince' && e.isPrimary && !e.button ? [e.clientX, e.clientY] : null; });
+$('toile').addEventListener('pointerup', (e) => {
+  if (!appui || Math.hypot(e.clientX - appui[0], e.clientY - appui[1]) > 6 || !sim) return;
+  appui = null;
+  const d = viser(e);
+  if (!d) return;
+  $('etat').textContent = d.rate ? 'Seuls le corps du vêtement et les jambes se pincent.' : etat.pincements.length >= NOMBRE ? `${NOMBRE} pincements au plus.` : ajouterPince(d) ? repos() : SANS_PLACE;
+});
 const dire = (h, v) => `${fmt(v)}${h.unite === '°' ? '' : ' '}${h.unite}`;
 const plus = (a, b, k) => a.map((v, i) => v + b[i] * k);
-const lieuDe = (h) => (Array.isArray(h.point) ? h.point : [0, 1, 2].map((c) => sim.x[3 * h.point + c]));
+const tissuDe = (h) => (Array.isArray(h.point) ? h.point : [0, 1, 2].map((c) => sim.x[3 * h.point + c]));
+/** Les réglages d'une épingle se tiennent à portée de doigt autour d'elle, sans la recouvrir. */
+function lieuDe(h) {
+  const p = tissuDe(h);
+  if (!h.ecart) return p;
+  const doigt = 46 / vue.echelle(p);
+  return plus(p, h.axe, h.ecart === 'bas' ? Math.max(0, doigt - h.demi) : h.ecart * Math.max(7, doigt));
+}
 
 function ajuster(oui) {
   ajuste = oui; tenue = null;
   $('ajuster').setAttribute('aria-pressed', oui);
   $('poignees').hidden = $('modes').hidden = !oui;
-  $('vue-3d').classList.toggle('ajuste', oui);
+  $('vue-3d').classList.toggle('ajuste', oui); $('vue-3d').classList.toggle('pincer', oui && mode === 'pince');
   if (oui && $('pieces').getAttribute('aria-pressed') === 'true') { $('pieces').setAttribute('aria-pressed', false); vue.eclater(false); }
   vue.voiler(oui && mode === 'corps');
   if (oui) placer();
@@ -400,19 +459,24 @@ function ajuster(oui) {
 
 /** Pose les poignées de ce vêtement ; celles qui existent déjà restent en place, pour ne pas lâcher la main ni le clavier. */
 function placer() {
-  const liste = mode === 'corps' ? poigneesCorps(patron.params, corps) : poigneesVetement(patron, socle.maille, corps), zone = $('poignees');
+  const liste = mode === 'corps' ? poigneesCorps(patron.params, corps) : mode === 'pince' ? poigneesPince(patron, socle.maille, choisi) : poigneesVetement(patron, socle.maille, corps), zone = $('poignees');
   const avant = new Map(poignees.map((h) => [h.id, h.el]));
   poignees = liste.map((h) => {
     let el = avant.get(h.id);
     if (!el) {
       el = document.createElement('button');
       el.type = 'button'; el.className = 'poignee'; el.dataset.poignee = h.id;
-      el.setAttribute('role', 'slider');
-      el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M8.5 8.5 5 12l3.5 3.5M15.5 8.5 19 12l-3.5 3.5"/></svg><span>${h.nom}<b></b></span>`;
+      if (h.type) { el.classList.add(h.type); el.setAttribute('aria-label', h.nom); el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${h.type === 'retirer' ? '<path d="M8 8l8 8M16 8l-8 8"/>' : ''}</svg>`; }
+      else {
+        el.setAttribute('role', 'slider');
+        if (h.i !== undefined) el.classList.add('montree');
+        el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M8.5 8.5 5 12l3.5 3.5M15.5 8.5 19 12l-3.5 3.5"/></svg><span>${h.nom}<b></b></span>`;
+      }
       zone.append(el);
     }
     avant.delete(h.id);
-    return { ...h, el };
+    if (h.type === 'epingle') { el.classList.toggle('choisie', h.choisi); el.setAttribute('aria-pressed', h.choisi); }
+    return { ...h, el, ...(h.ecran ? { axe: tenue?.h.id === h.id ? tenue.h.axe : vue.droite() } : {}) };
   });
   for (const el of avant.values()) el.remove();
   if (tenue) tenue.h = poignees.find((h) => h.id === tenue.h.id) ?? tenue.h;
@@ -422,6 +486,7 @@ function placer() {
 
 function chiffrer() {
   for (const h of poignees) {
+    if (h.type) continue;
     const { min, max } = limites(h), v = vaut(h), el = h.el;
     el.querySelector('b').textContent = dire(h, v); h.mot = 0;
     for (const [k, t] of [['label', h.nom], ['valuemin', min], ['valuemax', max], ['valuenow', v], ['valuetext', dire(h, v)]]) el.setAttribute('aria-' + k, t);
@@ -433,10 +498,19 @@ function chiffrer() {
 function suivre() {
   const oeil = vue.regard(), large = $('toile').clientWidth;
   for (const h of poignees) {
-    const prise = tenue?.h.id === h.id ? tenue : attendue?.id === h.id ? attendue : null, origine = prise?.origine ?? lieuDe(h);
+    const prise = tenue?.h.id === h.id ? tenue : attendue?.id === h.id ? attendue : null;
+    if (h.ecran && !prise) h.axe = vue.droite();
+    const cache = (h.face ? h.face[0] * oeil[0] + h.face[2] * oeil[2] : 1) <= (h.seuil ?? (h.face?.[2] === 1 ? -0.1 : 0.1));
+    if (h.type) {
+      const [x, y] = prise?.px ?? vue.projeter(lieuDe(h));
+      h.el.hidden = !prise && cache;
+      h.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+      continue;
+    }
+    const origine = prise?.origine ?? lieuDe(h);
     const p = prise ? plus(origine, h.axe, h.gain * (vaut(h) - prise.valeur)) : origine, [x, y] = vue.projeter(p), [u, v] = vue.projeter(plus(p, h.axe, 5));
-    const net = Math.hypot(u - x, v - y) / 5 / vue.echelle(p), face = !h.face || h.face[2] * oeil[2] > (h.face[2] > 0 ? -0.1 : 0.1);
-    h.el.hidden = !prise && (net < 0.4 || !face);
+    const net = Math.hypot(u - x, v - y) / 5 / vue.echelle(p);
+    h.el.hidden = !prise && (net < 0.4 || cache);
     h.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
     h.el.firstChild.style.transform = `rotate(${Math.atan2(v - y, u - x).toFixed(2)}rad)`;
     // L'étiquette s'écrit vers l'extérieur du vêtement, sauf si elle sort de l'écran.
@@ -447,54 +521,79 @@ function suivre() {
       $('fil').style.cssText = `width:${Math.hypot(x - a, y - b).toFixed(1)}px;transform:translate(${a.toFixed(1)}px,${b.toFixed(1)}px) rotate(${Math.atan2(y - b, x - a).toFixed(3)}rad)`;
     }
   }
-  $('fil').hidden = !tenue;
+  $('fil').hidden = !tenue || !!tenue.h.type;
 }
 
 /** Retient la valeur d'avant ; une suite de petits coups de clavier compte pour un seul geste. */
-function retenir(cle, valeur, clavier) {
+function retenir(cle, avant, clavier) {
   const d = pile.at(-1), t = performance.now(), pour = etat.genre + etat.vetement;
   if (clavier && d?.clavier && d.cle === cle && d.pour === pour && t - d.t < 1500) { d.t = t; return; }
-  pile.push({ cle, valeur, pour, clavier, t });
+  pile.push({ cle, avant, pour, clavier, t });
   if (pile.length > 60) pile.shift();
 }
 
 $('poignees').addEventListener('pointerdown', (e) => {
   const el = e.target.closest('.poignee'), h = poignees.find((q) => q.el === el);
-  if (!h || tenue || e.button) return;
+  if (!h || tenue || e.button || h.type === 'retirer') return;
   e.preventDefault();
+  if (h.type) {
+    el.setPointerCapture(e.pointerId); el.focus({ preventScroll: true });
+    tenue = { h, doigt: e.pointerId, x: e.clientX, y: e.clientY, avant: avantDe(h) };
+    if (choisi !== h.i) { choisi = h.i; placer(); }
+    return;
+  }
   el.setPointerCapture(e.pointerId); el.focus({ preventScroll: true });
   for (const q of poignees) q.el.classList.toggle('montree', q === h);
   el.classList.add('tenue');
   const origine = [...lieuDe(h)], [x, y] = vue.projeter(origine), [u, v] = vue.projeter(plus(origine, h.axe, 5));
-  tenue = { h, doigt: e.pointerId, origine, valeur: vaut(h), brut: etat[h.cle], x: e.clientX, y: e.clientY, sens: [(u - x) / 5, (v - y) / 5] };
+  tenue = { h, doigt: e.pointerId, origine, valeur: vaut(h), avant: avantDe(h), x: e.clientX, y: e.clientY, sens: [(u - x) / 5, (v - y) / 5] };
 });
 $('poignees').addEventListener('pointermove', (e) => {
   if (e.pointerId !== tenue?.doigt) return;
+  if (tenue.h.type) { // l'épingle glisse sur le tissu
+    if (!tenue.px && Math.hypot(e.clientX - tenue.x, e.clientY - tenue.y) < 5) return;
+    const r = $('toile').getBoundingClientRect(), d = viser(e), avant = etat.pincements;
+    tenue.px = [e.clientX - r.left, e.clientY - r.top];
+    if (d && !d.rate) { changer(changerPince(tenue.h.i, d)); if (!patron.pincements[tenue.h.i]) changer({ pincements: avant }); else tenue.bouge = true; }
+    return;
+  }
   const { h, sens: [u, v] } = tenue, d = ((e.clientX - tenue.x) * u + (e.clientY - tenue.y) * v) / (u * u + v * v), n = tirer(h, tenue.valeur, d, limites(h));
-  if (Math.abs(n - vaut(h)) > 1e-6) changer({ [h.cle]: n });
+  if (Math.abs(n - vaut(h)) > 1e-6) { tenue.bouge = true; changer(maj(h, n)); }
 });
 for (const nom of ['pointerup', 'pointercancel', 'lostpointercapture']) $('poignees').addEventListener(nom, (e) => {
   if (e.pointerId !== tenue?.doigt) return;
-  const { h, origine, valeur, brut } = tenue;
+  const { h, origine, valeur, avant, bouge, px } = tenue;
   h.el.classList.remove('tenue');
-  if (nom === 'pointercancel') changer({ [h.cle]: brut });
-  else if (etat[h.cle] !== brut) { retenir(h.cle, brut); attendue = attente ? { id: h.id, origine, valeur } : null; }
+  if (nom === 'pointercancel') { if (bouge) changer(avant); }
+  else if (bouge) { retenir(h.id, avant); attendue = attente ? { id: h.id, origine, valeur, px } : null; }
   tenue = null;
   chiffrer();
 });
 $('poignees').addEventListener('keydown', (e) => {
   const s = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[e.key], h = poignees.find((q) => q.el === e.target);
-  if (!s || !h || tenue) return;
+  if (h?.type === 'epingle' && ['Delete', 'Backspace'].includes(e.key)) { e.preventDefault(); retirerPince(h.i); return; }
+  if (!s || !h || tenue || h.type === 'retirer') return;
   e.preventDefault();
+  if (h.type) { // les flèches déplacent l'épingle sur la pièce
+    const d = etat.pincements[h.i], k = e.key.startsWith('Page') ? 5 : 1, avant = avantDe(h), n = { y: d.y - (/Up|Down/.test(e.key) ? Math.sign(s) * k : 0), f: Math.min(1, Math.max(0, d.f + (/Right|Left/.test(e.key) ? 0.04 * s : 0))) };
+    changer(changerPince(h.i, n));
+    if (patron.pincements[h.i]) retenir(h.id, avant, true); else changer(avant);
+    return;
+  }
   const l = limites(h), v = vaut(h), n = tirer(h, v, s * l.pas * h.gain, l);
-  if (n !== v) { retenir(h.cle, etat[h.cle], true); changer({ [h.cle]: n }); }
+  if (n !== v) { retenir(h.id, avantDe(h), true); changer(maj(h, n)); }
+});
+$('poignees').addEventListener('click', (e) => {
+  const h = poignees.find((q) => q.el === e.target.closest('.poignee'));
+  if (h?.type === 'retirer') retirerPince(h.i);
+  else if (h?.type && choisi !== h.i) { choisi = h.i; placer(); }
 });
 $('modes').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b?.dataset.mode) { mode = b.dataset.mode; presser('[data-mode]', (q) => q === b); ajuster(true); }
   if (b?.id === 'annuler') {
     const i = pile.findLastIndex((o) => o.pour === etat.genre + etat.vetement);
-    if (i >= 0) { const [o] = pile.splice(i, 1); changer({ [o.cle]: o.valeur }); }
+    if (i >= 0) { const [o] = pile.splice(i, 1); changer(o.avant); choisi = Math.min(choisi, etat.pincements.length - 1); placer(); }
   }
 });
 

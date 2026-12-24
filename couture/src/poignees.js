@@ -58,6 +58,23 @@ export function poigneesVetement(patron, m, corps) {
   return l;
 }
 
+/** Épingles posées sur le tissu ; celle qu'on a choisie montre ses réglages. */
+export function poigneesPince(patron, m, choisi) {
+  return patron.pincements.flatMap((d, i) => {
+    if (!d) return [];
+    const pc = m.pieces.find((q) => q.nom === (d.zone === 'long' ? 'corsage' : d.zone) && !!q.dos === d.dos && q.signe === d.s);
+    if (!pc) return [];
+    const pres = ([x, y]) => m.particule[pc.base + pc.pts.reduce((b, q, k) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(pc.pts[b][0] - x, pc.pts[b][1] - y) ? k : b), 0)];
+    const point = pres(d.lieu), [x, , z] = m.positions.slice(3 * point, 3 * point + 3), l = Math.hypot(x, z) || 1, commun = { i, point, face: [x / l, 0, z / l], unite: 'cm', ...(d.cote ? { seuil: -0.4 } : {}) };
+    const nom = `Pincement ${i + 1}, ${d.dos ? 'dos' : 'devant'}`;
+    return [{ ...commun, id: `pin-${i}`, type: 'epingle', nom, choisi: i === choisi }, ...(i === choisi ? [
+      { ...commun, id: `retirer-${i}`, type: 'retirer', nom: 'Retirer ce pincement', ecran: true, ecart: -1 },
+      { ...commun, id: `prise-${i}`, cle: 'prise', nom: 'Prise', ecran: true, ecart: 1, gain: 3 },
+      { ...commun, id: `long-${i}`, cle: 'long', nom: 'Longueur', point: pres(d.bas), axe: BAS, gain: 0.5, ecart: 'bas', demi: Math.abs(d.bas[1] - d.lieu[1]) },
+    ] : [])];
+  });
+}
+
 /** Mesures du mannequin : les tours s'élargissent plus lentement que la main, pour rester précis. */
 export function poigneesCorps(p, corps) {
   const l = [], yE = corps.yEpaule, { retouche } = p, chute = retouche?.epaule ?? 0;

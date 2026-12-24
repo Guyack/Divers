@@ -52,6 +52,14 @@ export function fournitures(patron, plan, tissu, contraste = null) {
 }
 
 export function etapes(patron, tissu) {
+  const e = etapesDe(patron, tissu), l = patron.demis.flatMap((d) => d.losanges ?? []), i = e.findIndex(([t]) => /pinces/.test(t)), apres = i >= 0 ? i + 1 : e[1]?.[0] === 'Entoiler' ? 2 : 1;
+  if (!l.length) return e;
+  const forte = l.some((o) => o.droite[0] - o.gauche[0] > 2.5);
+  e.splice(apres, 0, ['Coudre les pinces en losange', `Reporter le losange au fil de bâti. Plier la pièce sur la ligne du milieu, endroit contre endroit, piquer d’une pointe à l’autre et nouer les fils aux deux bouts.${forte ? ' Donner un coup de ciseaux au plus large, à 0,5 cm de la piqûre, pour que la pince se couche à plat.' : ''} Coucher vers le milieu au fer.${patron.params.doublure ? ' Coudre les mêmes dans la doublure.' : ''}`]);
+  return e;
+}
+
+function etapesDe(patron, tissu) {
   if (jambes(patron.params.vetement)) return etapesPantalon(patron, tissu);
   if (patron.params.vetement === 'tshirt') return etapesTshirt(patron, tissu);
   if (manteau(patron.params)) return etapesManteau(patron, tissu);

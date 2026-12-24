@@ -389,6 +389,9 @@ export function creerVue(conteneur) {
     },
     /** Pixels par centimètre à la hauteur d'un point, et direction de l'œil. */
     echelle(p) { const d = cam.position.distanceTo(new T.Vector3(...p)); return rendu.domElement.clientHeight / (2 * d * Math.tan((cam.fov * Math.PI) / 360)); },
+    /** Vers la droite de l'écran, et rayon qui part de l'œil par un pixel. */
+    droite() { return [cam.matrixWorld.elements[0], cam.matrixWorld.elements[1], cam.matrixWorld.elements[2]]; },
+    rayon(x, y) { const e = rendu.domElement, v = new T.Vector3((2 * x) / e.clientWidth - 1, 1 - (2 * y) / e.clientHeight, 0.5).unproject(cam).sub(cam.position).normalize(); return [cam.position.toArray(), v.toArray()]; },
     regard() { return cam.position.clone().sub(orbite.target).normalize().toArray(); },
     eclater(v) { cible = v ? 1 : 0; },
     /** Avance l'animation des pièces ; vrai si l'image change. */

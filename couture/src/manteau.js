@@ -148,13 +148,13 @@ export function pansManteau(p, devant, dos, pieceDevant, pieceDos, faire) {
   const cotes = (q, o) => { const b = bord(o, 'cote'), h = remonter(q, bord(o, 'ourlet').pts.slice(0, 1))[0]; return { ...b, pts: [...b.pts.slice(0, -1), h] }; };
   const oF = remonter(devant, bord(pieceDevant, 'ourlet').pts.filter(([x]) => x > xi + 0.2)), yF = remonter(devant, [[xi, yo]])[0];
   const dl = [faire({
-    id: 'dl-devant', titre: 'Doublure devant', consigne: 'Couper 2 fois, en miroir', sobre: false, etroit: true, pinces: pieceDevant.pinces, crans: pieceDevant.crans.filter((k) => k.p[0] > xi + 1),
+    id: 'dl-devant', titre: 'Doublure devant', consigne: 'Couper 2 fois, en miroir', sobre: false, etroit: true, pinces: pieceDevant.pinces, losanges: (pieceDevant.losanges ?? []).filter((o) => o.gauche[0] > xi + 1), crans: pieceDevant.crans.filter((k) => k.p[0] > xi + 1),
     bords: [{ nom: 'epaule', pts: [S, devant.tip], marge: mg }, bord(pieceDevant, 'emmanchure'), cotes(devant, pieceDevant), { nom: 'ourlet', pts: [...oF, yF], marge: 2, ourlet: true }, { nom: 'interieur', pts: [yF, ...[...interieur].reverse().slice(1)], marge: mg }],
     droitFil: [[xi + 3, 4], [xi + 3, p.longueur - 8]], texte: [xi + 4.4, 9],
   })];
   const dec = (pts) => pts.map(([x, y]) => [x + REPLI, y]), oD = remonter(dos, bord(pieceDos, 'ourlet').pts), yD = oD.at(-1)[1];
   dl.push(faire({
-    id: 'dl-dos', titre: 'Doublure dos', consigne: 'Couper 1 fois au pli', sobre: false, etroit: true, crans: [...pieceDos.crans.filter((k) => k.p[0] > 1).map((k) => ({ ...k, p: [k.p[0] + REPLI, k.p[1]] })), { p: [REPLI, yb], d: [0, -1], l: Math.max(0.5, mg) }],
+    id: 'dl-dos', titre: 'Doublure dos', consigne: 'Couper 1 fois au pli', sobre: false, etroit: true, losanges: (pieceDos.losanges ?? []).map((o) => Object.fromEntries(Object.entries(o).map(([k, [x, y]]) => [k, [x + REPLI, y]]))), crans: [...pieceDos.crans.filter((k) => k.p[0] > 1).map((k) => ({ ...k, p: [k.p[0] + REPLI, k.p[1]] })), { p: [REPLI, yb], d: [0, -1], l: Math.max(0.5, mg) }],
     bords: [{ nom: 'haut', pts: [[0, yb], ...dec([...courbe].reverse())], marge: mg }, { nom: 'epaule', pts: dec([Sd, dos.tip]), marge: mg }, { ...bord(pieceDos, 'emmanchure'), pts: dec(bord(pieceDos, 'emmanchure').pts) }, { ...bord(pieceDos, 'cote'), pts: dec(cotes(dos, pieceDos).pts) },
       { nom: 'ourlet', pts: [...dec(oD), [0, yD]], marge: 2, ourlet: true }, { nom: 'milieu', pts: [[0, yD], [0, yb]], marge: 0 }],
     pli: [[0, yb + 3], [0, p.longueur - 8]], droitFil: [[5.4, 4], [5.4, p.longueur - 8]], texte: [6.8, 9], notes: [`Pli d’aisance de ${REPLI} cm au milieu dos`, ...(p.fente ? [`Fente : ouvrir la pliure sur ${fmt(p.fente)} cm`] : [])],
