@@ -37,6 +37,8 @@ export function creerDepot(stock = globalThis.localStorage) {
     synchro: false,
     get progres() { return progres; },
     fiches: () => [...fiches.values()].filter((f) => !f.efface),
+    /** Tout ce qu'il faut pour reprendre ailleurs : l'app Android lit ce texte. */
+    exporter: () => JSON.stringify({ progres, fiches: [...fiches.values()] }),
     abonner(f) { abonnes.add(f); },
     noter(id, juste) { progres.mem[id] = noter(progres.mem[id], juste, jour()); sauver(); },
     partie(jeu, score) {
@@ -75,7 +77,7 @@ export function creerDepot(stock = globalThis.localStorage) {
   };
   const prevenir = () => abonnes.forEach((f) => f());
   function sauver() {
-    try { stock.setItem(CLE, JSON.stringify({ progres, fiches: [...fiches.values()] })); } catch { /* stockage indisponible */ }
+    try { stock.setItem(CLE, depot.exporter()); } catch { /* stockage indisponible */ }
     prevenir();
     clearTimeout(minuteur);
     if (distant) minuteur = setTimeout(envoyer, 1200);

@@ -50,7 +50,7 @@ function accueil() {
       return el('li', null, el('button', { onclick: () => (g.sujet ? choisirSujet(id) : lancer(id, 'tout')) }, el('b', null, g.nom), faits.includes(id) ? el('small.fait', null, 'Fait') : el('small', null, r > 0 ? `Record ${r}` : ''), el('span', null, g.but)));
     }))),
     el('section.large', null, el('h2', null, 'Progression'), el('ul.sujets', { id: 'sujets' }, sujets())),
-    el('p.large.doux.fin-page', null, 'Une question ou une fiche est acquise après trois bonnes réponses, à des jours différents.'),
+    el('div.large.doux.fin-page', null, el('p', null, 'Une question ou une fiche est acquise après trois bonnes réponses, à des jours différents.'), el('button.lien', { onclick: transferer }, 'Transférer mes progrès')),
   );
 }
 function sujets() {
@@ -127,6 +127,19 @@ function lister(hote) {
         f.perso && el('div', null, el('button', { onclick: () => editer(f) }, 'Modifier'), el('button', { onclick: () => { depot.retirer(f.id); avis('Fiche supprimée.', 'Annuler', () => depot.mettre(f)); } }, 'Supprimer'))))].filter(Boolean);
   }));
   if (!l.length) hote.append(el('p', null, filtre.texte ? 'Rien ne correspond. Essaie un autre mot, ou ajoute la fiche.' : 'Aucune fiche ici pour l’instant. À partir de quatre fiches, elles entrent dans Rafale et Correspondances.'));
+}
+
+/** Montre les progrès sous forme de texte, à coller dans l'app Android. */
+function transferer() {
+  const texte = el('textarea', { rows: '4', readonly: true, 'aria-label': 'Tes progrès' }), etat = el('p.doux', { role: 'status' }); texte.value = depot.exporter();
+  const copier = async () => {
+    texte.focus(); texte.select(); texte.setSelectionRange(0, texte.value.length);
+    let ok = false; try { await navigator.clipboard.writeText(texte.value); ok = true; } catch { try { ok = document.execCommand('copy'); } catch { /* copie refusée */ } }
+    etat.textContent = ok ? 'Progrès copiés.' : 'La copie automatique est refusée ici : garde le doigt sur le texte sélectionné, puis touche « Copier ».';
+  };
+  fenetre.replaceChildren(el('form', { onsubmit: (e) => { e.preventDefault(); copier(); } }, el('h2', null, 'Transférer mes progrès'), el('p', null, 'Copie ce texte, puis ouvre l’app Android : « Transférer mes progrès », puis « Coller et ajouter ».'), texte, etat,
+    el('div.rangee', null, el('button.principal', { type: 'submit' }, 'Copier'), el('button', { type: 'button', onclick: () => fenetre.close() }, 'Fermer'))));
+  fenetre.showModal();
 }
 
 let brouillon = null;

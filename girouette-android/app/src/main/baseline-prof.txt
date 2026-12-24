@@ -1,0 +1,3 @@
+HSPLfr/girouette/**->**(**)**
+HSPLkotlinx/serialization/json/**->**(**)**
+Lfr/girouette/**;

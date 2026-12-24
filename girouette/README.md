@@ -25,6 +25,8 @@ L'onglet **Fiches** permet de tout relire et d'ajouter les siennes, une par une 
 
 Les fiches ratées reviennent tout de suite, les autres après 1, 3, 7, 16 puis 35 jours.
 
+Une version Android en Kotlin se trouve dans [`../girouette-android`](../girouette-android). « Transférer mes progrès », en bas de l'accueil, copie les progrès pour les y coller.
+
 ## Lancer
 
 Aucune compilation, mais il faut un petit serveur local :

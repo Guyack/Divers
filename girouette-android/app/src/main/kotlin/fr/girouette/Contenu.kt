@@ -1,0 +1,81 @@
+package fr.girouette
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Une fiche. `an` : événement daté, la réponse est la date. `ex` : phrase anglaise, mot à trouver entre accolades. */
+@Serializable
+data class Fiche(
+    val id: String,
+    val th: String = "libre",
+    val t: String = "",
+    val s: String = "",
+    val x: String = "",
+    val faux: List<String>? = null,
+    val an: Int? = null,
+    val env: Boolean = false,
+    val ex: String? = null,
+    val aussi: List<String> = emptyList(),
+    val force: Int? = null,
+    val base: Boolean = false,
+    val perso: Boolean = false,
+    val maj: Long = 0,
+    val efface: Boolean = false,
+)
+
+@Serializable data class Theme(val id: String, val nom: String, val court: String)
+@Serializable data class Beaufort(val nom: String, val vitesse: String, val noeuds: String, val vagues: Double, val terre: String, val mer: String)
+@Serializable data class Niveau(val id: String, val nom: String, val but: String, val cours: String)
+@Serializable data class Periode(val nom: String, val debut: Int, val fin: Int)
+
+/** Bloc de texte d'un dossier. t : h titre, p paragraphe, l liste, eq formule, fig figure, tab tableau. */
+@Serializable
+data class Bloc(
+    val t: String,
+    val texte: String = "",
+    val legende: String = "",
+    val nom: String = "",
+    val debut: Int = 0,
+    val fin: Int = 0,
+    val periodes: List<Periode> = emptyList(),
+    val tetes: List<String> = emptyList(),
+    val lignes: List<List<String>> = emptyList(),
+)
+
+@Serializable data class Source(val texte: String, val url: String? = null)
+@Serializable data class Dossier(val id: String, val niveau: String, val titre: String, val but: String, val corps: List<Bloc>, val retenir: List<String>, val sources: List<Source>)
+@Serializable data class Question(val id: String, val cours: String, val s: String, val t: String, val faux: List<String>, val x: String)
+@Serializable data class Option(val texte: String, val juste: Boolean, val note: String)
+@Serializable data class Etape(val q: String, val options: List<Option>)
+@Serializable data class Cas(val id: String, val titre: String, val but: String, val dossiers: List<String>, val contexte: String, val fig: String, val etapes: List<Etape>, val bilan: String)
+
+@Serializable
+data class Contenu(
+    val themes: List<Theme>,
+    val beaufort: List<Beaufort>,
+    val fiches: List<Fiche>,
+    val niveaux: List<Niveau>,
+    val dossiers: List<Dossier>,
+    val questions: List<Question>,
+    val cas: List<Cas>,
+) {
+    private val parId by lazy { fiches.associateBy { it.id } }
+    private val coursDe by lazy { niveaux.associate { it.id to it.cours } }
+    fun fiche(id: String) = parId.getValue(id)
+    fun dossier(id: String) = dossiers.first { it.id == id }
+    fun coursDe(d: Dossier) = coursDe.getValue(d.niveau)
+    fun dossiersDe(cours: String) = dossiers.filter { coursDe(it) == cours }
+    fun questionsDe(dossier: String) = questions.filter { it.cours == dossier }
+
+    companion object {
+        val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+        fun lire(texte: String) = json.decodeFromString<Contenu>(texte)
+    }
+}
+
+/** Les trois cours, dans l'ordre des onglets : identifiant, nom court, titre. */
+val COURS = listOf(
+    Triple("vent", "Vent", "Le vent, du terrain au modèle"),
+    Triple("epoques", "Époques", "Les époques en débat"),
+    Triple("anglais", "Anglais", "L’anglais au travail"),
+)
