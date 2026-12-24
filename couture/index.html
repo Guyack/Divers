@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Atelier couture</title>
-<meta name="claude:search" content="Atelier de couture numérique en français. On crée une jupe, une robe ou un top sur mesure, avec manches, col, volant, fronces, poches ou boutonnage : le vêtement est cousu virtuellement sur un buste en 3D, avec patron PDF à l'échelle 1 (A4, A0, projecteur), plan de coupe et étapes de montage. Boîte à outils : jupe cercle, plis, fronces, boutonnières, biais. Retouches après essayage : on coche les plis vus sur la toile et le patron se corrige. Carnet de mesures, projets, tissus et courses. Scène rose, buste en toile.">
+<meta name="claude:search" content="Atelier de couture numérique en français. On crée une jupe, une robe, un top ou un manteau sur mesure, avec manches, col, volant, fronces, poches ou boutonnage : le vêtement est cousu virtuellement sur un buste en 3D, avec patron PDF à l'échelle 1 (A4, A0, projecteur), plan de coupe et étapes de montage. Boîte à outils : jupe cercle, plis, fronces, boutonnières, biais. Retouches après essayage : on coche les plis vus sur la toile et le patron se corrige. Carnet de mesures, projets, tissus et courses. Scène rose, buste en toile.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -59,6 +59,7 @@
         <legend>Vêtement</legend>
         <div class="choix deux-choix" id="genres"></div>
         <div class="choix" id="vetements"></div>
+        <div data-si="manteau"><h3>Style</h3><div class="choix" id="styles"></div></div>
         <div data-si="jupes"><h3>Forme du bas</h3><div class="choix" id="formes"></div></div>
         <div data-si="jambes"><h3>Largeur des jambes</h3><div class="choix" id="jambes"></div></div>
         <div id="g-forme"></div>
@@ -68,8 +69,8 @@
         <div data-si="manche"><h3>Manches</h3>
           <div class="choix" data-choix="manche"></div>
           <div id="g-manche"></div></div>
-        <h3>Encolure devant</h3>
-        <div class="choix" data-choix="formeEncolure"></div>
+        <div data-si="encolure"><h3>Encolure devant</h3>
+        <div class="choix" data-choix="formeEncolure"></div></div>
         <div data-si="col"><h3>Col</h3><div class="choix deux-choix" data-choix="col"></div>
           <p class="aide" data-si="colFerme">Les cols chemise et officier demandent un devant boutonné.</p></div>
         <div id="g-encolure"></div>
@@ -79,6 +80,7 @@
         <div data-si="ouverture"><h3>Ouverture</h3>
           <div class="choix deux-choix" data-choix="ouverture"></div>
           <p class="aide" data-si="longDevant">Un devant boutonné se fait sans volant ni fente au dos.</p></div>
+        <div data-si="boutonnage"><h3>Boutonnage</h3><div class="choix deux-choix" data-choix="boutonnage"></div></div>
         <div data-si="poches"><h3>Poches</h3><div class="choix" data-choix="poches"></div></div>
         <label class="coche" for="doublure" data-si="doublure"><input type="checkbox" id="doublure">Doubler le vêtement</label>
       </fieldset>

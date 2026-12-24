@@ -1,7 +1,8 @@
 // Corsage : devant au pli avec pince de poitrine et pince de taille,
 // dos en deux morceaux avec pince de taille. La taille est à y = 0, le haut vers les y négatifs.
 import { appliquer, bezier, couper, courbeTangente, croiser, dist, lerp, longueur, pivot, tourner, unitaire } from './geom.js';
-import { auPli, chapeau, colDebout, consigneMilieu, contourCoupe, court, fmt, margeMilieu, rogner, sansPince } from './jupe.js';
+import { auPli, chapeau, colDebout, consigneMilieu, contourCoupe, court, fmt, manteau, margeMilieu, rogner, sansPince } from './jupe.js';
+import { bordsDevant, lignesDevant, parDessus, tracerRevers } from './manteau.js';
 
 const rad = (d) => (d * Math.PI) / 180;
 
@@ -66,7 +67,7 @@ function demi(p, dos, tailleCible, cotes, bas) {
   let xc = Math.min(p.carrure / 2 - (dos ? 0.4 : 1.4), P[0] - 2.5, tip[0] - 0.2);
   if (dos) xc = Math.max(xc, Math.min(xc + r.carrure / 2, P[0] - 1.5));
   const plafond = P[1] + 7; // le décolleté s'arrête avant la pointe des pinces
-  const yMilieu = Math.min(plafond, dos ? -p.longueurDos - r.dosRond + p.decolleteDos : bateau ? haut[1] + 2.5 + p.decolleteDevant : -base + p.encolure / 6 + (p.formeEncolure === 'coeur' ? -0.5 : colDebout(p) ? 0.8 : 1.5) + p.decolleteDevant);
+  let yMilieu = Math.min(plafond, dos ? -p.longueurDos - r.dosRond + p.decolleteDos : bateau ? haut[1] + 2.5 + p.decolleteDevant : -base + p.encolure / 6 + (p.formeEncolure === 'coeur' ? -0.5 : colDebout(p) ? 0.8 : 1.5) + p.decolleteDevant);
   // Sans couture de taille, le côté se cintre doucement et garde de l'aisance.
   const xs = bas ? P[0] - Math.max(-6, Math.min(sansPince(p) && p.vetement !== 'gilet' ? 0.8 : 2.8, (B - (p.taille + 6) / 4) * 0.6)) : Math.max(tailleCible, P[0] - (P[0] - tailleCible) * 0.38);
 
@@ -82,8 +83,11 @@ function demi(p, dos, tailleCible, cotes, bas) {
     }
   }
 
+  // Col à revers : le devant s'ouvre le long de la cassure.
+  const revers = !dos && p.col === 'tailleur' ? tracerRevers(p, haut, dirE) : null;
+  if (revers) yMilieu = revers.y0;
   const bords = [
-    { nom: 'encolure', segs: courbeEncolure(p.formeEncolure, [0, yMilieu], haut, dos), pinces: [] },
+    { nom: 'encolure', segs: revers ? [[[0, yMilieu], revers.C, haut]] : courbeEncolure(p.formeEncolure, [0, yMilieu], haut, dos), pinces: [] },
     { nom: 'epaule', segs: [[haut, tip]] },
     { nom: 'emmanchure', segs: [courbeEmmanchure(tip, dirE, xc, P)] },
   ];
@@ -109,7 +113,7 @@ function demi(p, dos, tailleCible, cotes, bas) {
     cote = { nom: 'cote', segs: [[P, U], [L, S]], pinces: [poitrine] };
   }
   bords.push(cote);
-  if (bas) return prolonger({ zone: 'long', dos, bords, base, P, S, tip, haut, yMilieu, poitrine }, p, bas.total);
+  if (bas) return prolonger({ zone: 'long', dos, revers, bords, base, P, S, tip, haut, yMilieu, poitrine }, p, bas.total);
   const pointe = dos ? [Math.min(p.ecartPoitrine / 2, S[0] * 0.5), P[1] + 1.5] : [poitrine.Bp[0], Math.min(poitrine.Bp[1] + 2.5, -8)];
   const dernier = cote.segs.at(-1);
   const t = tailleLisse(S[0], S[1], pointe, tailleCible, unitaire(S, dernier[0]));
@@ -149,17 +153,17 @@ function piece(q, p) {
     nom: b.nom, ourlet: b.nom === 'ourlet' && !p.volant, marge: marges[b.nom],
     pts: b.segs.flatMap((s, i) => (b.pinces?.[i] ? [...s, b.pinces[i].cap] : s)).filter((v, i, t) => !i || dist(v, t[i - 1]) > 1e-6),
   }));
-  if (!q.dos && p.ouverture === 'devant') plats = rogner(plats);
+  if (!q.dos && p.ouverture === 'devant') plats = manteau(p) ? bordsDevant(plats, q, p) : rogner(plats);
   const pinces = q.bords.flatMap((b) => b.pinces ?? []).filter(Boolean);
   const y = q.P[1] + 3, xf = q.dos ? 3.4 : 2.6;
   const e = q.bords[2].segs[0], repere = e[Math.round(e.length * 0.6)], suite = e[Math.round(e.length * 0.6) + 1];
   const u = unitaire(repere, suite);
   const crans = [{ p: repere, d: [u[1], -u[0]], l: Math.max(0.5, p.marge), double: q.dos }];
-  const notes = q.dos && !auPli(p, true) && p.vetement !== 'top' ? [`Zip au milieu dos${long ? ', jusqu’au cran' : ''}`] : [];
+  const notes = q.dos && !auPli(p, true) && !manteau(p) && p.vetement !== 'top' ? [`Zip au milieu dos${long ? ', jusqu’au cran' : ''}`] : [];
   if (q.dos && p.vetement === 'top' && !auPli(p, true)) { notes.push(`Laisser ouvert jusqu’au cran (${FENTE_COU} cm)`); crans.push({ p: [0, q.yMilieu + FENTE_COU], d: [-1, 0], l: p.margeDos }); }
   if (long) {
     if (q.hancheCote[1] < p.longueur - 3) crans.push({ p: q.hancheCote, d: [q.dirCote[1], -q.dirCote[0]], l: Math.max(0.5, p.marge), double: q.dos });
-    if (q.dos && !auPli(p, true) && !court(p.vetement)) for (const y of [p.hautHanches, ...(p.fente ? [p.longueur - p.fente] : [])]) crans.push({ p: [0, y], d: [-1, 0], l: p.margeDos });
+    if (q.dos && !auPli(p, true) && !court(p.vetement)) for (const y of [...(manteau(p) ? [] : [p.hautHanches]), ...(p.fente ? [p.longueur - p.fente] : [])]) crans.push({ p: [0, y], d: [-1, 0], l: p.margeDos });
     if (q.dos && p.fente) notes.push(`Fente : ${fmt(p.fente)} cm depuis l'ourlet`);
   }
   const fin = long ? p.longueur - 4 : -3;
@@ -168,6 +172,7 @@ function piece(q, p) {
     consigne: consigneMilieu(p, q.dos),
     bords: plats, couture: plats.flatMap((b) => b.pts), coupe: contourCoupe(plats), pinces, crans,
     droitFil: [[xf, y], [xf, fin]], pli: auPli(p, q.dos) ? [[0, q.yMilieu + 3], [0, fin]] : null,
+    ...(manteau(p) && !q.dos ? { lignes: lignesDevant(p, q) } : {}),
     texte: [xf + 1.2, long ? 9 : Math.max(q.P[1] - 6, q.yMilieu + 2)], quart: q, notes, etroit: !long,
   };
 }
@@ -179,6 +184,7 @@ const biais = (p, a, b) => 2 * [a, b].reduce((s, q) => s + lg(q, 'encolure') + (
 
 /** Devant et dos d'un seul tenant, sans couture de taille. */
 export function tracerLong(p) {
+  if (manteau(p)) p = parDessus(p);
   const essai = demi(p, true, 0), dos = demi(p, true, 0, undefined, {}), devant = demi(p, false, 0, dist(essai.P, dos.S), { total: dos.total });
   return { devant, dos, pieces: [piece(devant, p), piece(dos, p)], tourPoitrine: p.poitrine + p.aisancePoitrine, biais: biais(p, devant, dos), tourBas: 2 * (longueur(devant.ourlet) + longueur(dos.ourlet)) };
 }

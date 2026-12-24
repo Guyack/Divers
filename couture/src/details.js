@@ -1,12 +1,12 @@
 // Détails ajoutés au vêtement : manches, col, patte de boutonnage, poches et volant.
 import { bezier, courbeTangente, decaler, longueur, pointA, unitaire } from './geom.js';
-import { PATTE, auPli, contourCoupe, fmt, jambes } from './jupe.js';
+import { PATTE, auPli, contourCoupe, fmt, jambes, manteau } from './jupe.js';
 
 const segments = (q, nom) => q.bords.find((b) => b.nom === nom).segs;
 const total = (segs) => segs.reduce((s, t) => s + longueur(t), 0);
 
 /** Pièce simple : bords cousus dans le sens horaire, chacun avec sa marge. */
-function faire({ bords, ...reste }) {
+export function faire({ bords, ...reste }) {
   const couture = bords.flatMap((b) => b.pts);
   return { bords, couture, coupe: contourCoupe(bords), pinces: [], crans: [], notes: [], pli: null, sobre: true, ...reste };
 }
@@ -35,10 +35,10 @@ export function tracerManche(p, devant, dos) {
   };
   // La tête s'abaisse tant que la manche est trop étroite pour le bras.
   let h = (E[0] + E[1]) * 0.33 + (ballon ? 2 : 0), l;
-  for (;;) { l = [largeur(h, 0), largeur(h, 1)]; if (l[0] + l[1] >= p.bras + 5 || h < 6) break; h -= 0.3; }
+  for (;;) { l = [largeur(h, 0), largeur(h, 1)]; if (l[0] + l[1] >= p.bras + (manteau(p) ? 10 : 5) || h < 6) break; h -= 0.3; }
   const hp = chemise ? 6 : ballon ? 3 : 0; // hauteur finie du poignet, comprise dans la longueur
   const L = Math.max(p.longueurManche - hp, h + 3), W = l[0] + l[1], t = (L - h) / (60 - h);
-  const bas = p.manche === 'cloche' ? W * (1.12 + 0.5 * t) : ballon ? W * 1.04 : chemise ? Math.min(W, Math.max((tourBras(p, L + hp) + 5) * 1.25, W * (1 - 0.42 * Math.min(1, t)))) : W + (Math.min(W, Math.max(p.poignet + 8, tourBras(p, L) + 3)) - W) * Math.min(1, t * 1.05);
+  const bas = p.manche === 'cloche' ? W * (1.12 + 0.5 * t) : ballon ? W * 1.04 : chemise ? Math.min(W, Math.max((tourBras(p, L + hp) + 5) * 1.25, W * (1 - 0.42 * Math.min(1, t)))) : W + (Math.min(W, Math.max(p.poignet + (manteau(p) ? 14 : 8), tourBras(p, L) + 3)) - W) * Math.min(1, t * 1.05);
   const d = (W - bas) / 2, pente = Math.hypot(d, L - h), evase = d < 0 ? Math.min((-d / (L - h)) * (W - 2 * d) / 4, (L - h) * (1 - (L - h) / pente) + 1.5) : 0, yb = L - evase;
   const xa = l[0] - d, xr = -(l[1] - d), v = unitaire([0, 0], [1, (2 * evase) / Math.abs(xa)]);
   const tete = [demiTete(l[0], h, false), demiTete(l[1], h, true).map(([x, y]) => [-x, y]).reverse()];
@@ -54,7 +54,7 @@ export function tracerManche(p, devant, dos) {
     const c = i ? tete[1] : [...tete[0]].reverse(), a = pointA(c, s), b = pointA(c, s + 0.2), v = unitaire(a, b), g = i ? 1 : -1;
     crans.push({ p: a, d: [v[1] * g, -v[0] * g], l: Math.max(0.5, p.marge), double: i === 1 });
   });
-  const plats = bords.map((b) => ({ nom: b.nom, pts: b.segs[0], marge: b.nom === 'ourlet' && !hp ? 2.5 : p.marge, ourlet: b.nom === 'ourlet' && !hp }));
+  const plats = bords.map((b) => ({ nom: b.nom, pts: b.segs[0], marge: b.nom === 'ourlet' && !hp ? (manteau(p) ? 4 : 2.5) : p.marge, ourlet: b.nom === 'ourlet' && !hp }));
   const pieces = [faire({ id: 'manche', titre: 'Manche', consigne: 'Couper 2 fois, en miroir', bords: plats, crans, droitFil: [[0, h * 0.45], [0, L - 1.5]], texte: [1.2, h * 0.7],
     notes: ballon ? [`Froncer la tête à ${fmt((E[0] + E[1]))} cm, le bas à ${fmt(poignet)} cm`] : chemise ? [`Froncer ou plisser le bas à ${fmt(poignet)} cm`, 'Fente de 10 cm au bas, côté dos'] : ['Un cran devant, deux crans dos'] })];
   if (chemise) pieces.push(rectangle(2 * hp, poignet + 2, [p.marge, p.marge, p.marge, p.marge], { id: 'poignet', titre: 'Poignet', consigne: 'Couper 2 fois, entoiler', droitFil: [[1.4, 2], [1.4, poignet - 1]], pliure: [[hp, 0], [hp, poignet + 2]], texte: [hp + 3, poignet / 2 + 6], vertical: true }));
@@ -100,7 +100,7 @@ export function tracerCol(p, devant, dos) {
 
 /** Col debout : pied de col, et tombant à pointes pour le col chemise. */
 export function tracerColDebout(p, devant, dos) {
-  const n = total(segments(devant, 'encolure')) + total(segments(dos, 'encolure')), h = 3, N = n + PATTE, mg = p.marge;
+  const n = total(segments(devant, 'encolure')) + total(segments(dos, 'encolure')), epais = manteau(p), h = epais ? 3.6 : 3, e = epais ? 0 : PATTE, N = n + e, mg = p.marge;
   // Le pied se courbe vers le haut au devant pour suivre le cou ; son bord bas mesure l'encolure.
   let l = N;
   const bas = () => bezier([0, 0], [l * 0.5, 0], [l * 0.8, -0.2], [l, -1.6], 24);
@@ -109,12 +109,12 @@ export function tracerColDebout(p, devant, dos) {
   const pieces = [faire({ id: 'pied', titre: 'Pied de col', consigne: 'Couper 2 fois au pli', fois: 2, petit: true, bords: [{ nom: 'haut', pts: haut, marge: mg }, { nom: 'encolure', pts: [...b].reverse(), marge: mg }, { nom: 'milieu', pts: [[0, 0], [0, -h]], marge: 0 }],
     pli: [[0, -h + 0.4], [0, -0.4]], droitFil: [[3.5, -1.5], [8, -1.5]], texte: [9, -1.5], notes: ['Cran : couture d’épaule'], crans: [{ p: pointA(b, total(segments(dos, 'encolure'))), d: [0, 1], l: Math.max(0.5, mg) }] })];
   if (p.col === 'chemise') {
-    const lt = l - PATTE - 0.4, a = 4.4;
+    const lt = l - e - 0.4, a = epais ? 6 : 4.4, b = epais ? 9 : 7.2;
     pieces.push(faire({ id: 'col', titre: 'Tombant de col', consigne: 'Couper 2 fois au pli', fois: 2, petit: true,
-      bords: [{ nom: 'dehors', pts: [[0, 0], [lt * 0.55, 0], [lt + 1.8, 0.6]], marge: mg }, { nom: 'pointe', pts: [[lt + 1.8, 0.6], [lt, 7.2]], marge: mg }, { nom: 'pied', pts: bezier([lt, 7.2], [lt * 0.75, 6], [lt * 0.5, a], [0, a], 22), marge: mg }, { nom: 'milieu', pts: [[0, a], [0, 0]], marge: 0 }],
+      bords: [{ nom: 'dehors', pts: [[0, 0], [lt * 0.55, 0], [lt + 1.8, 0.6]], marge: mg }, { nom: 'pointe', pts: [[lt + 1.8, 0.6], [lt, b]], marge: mg }, { nom: 'pied', pts: bezier([lt, b], [lt * 0.75, b - 1.2], [lt * 0.5, a], [0, a], 22), marge: mg }, { nom: 'milieu', pts: [[0, a], [0, 0]], marge: 0 }],
       pli: [[0, 0.5], [0, a - 0.5]], droitFil: [[3.5, 2.2], [8, 2.2]], texte: [9, 2] }));
   }
-  return { pieces, h, tombant: p.col === 'chemise' ? { arriere: 4.4, pointe: 7 } : null };
+  return { pieces, h, tombant: p.col === 'chemise' ? { arriere: epais ? 6 : 4.4, pointe: epais ? 9 : 7 } : null };
 }
 
 /** Bande d'encolure en maille, plus courte que l'encolure pour qu'elle plaque. */
@@ -154,7 +154,7 @@ export function placerBoutons(yHaut, yBas) {
 export function tracerPoches(p, corsage) {
   if (p.poches === 'plaquees') {
     const dos = jambes(p.vetement), poitrine = !!corsage && ['chemise', 'tshirt'].includes(p.vetement);
-    const l = poitrine ? 11 : 14, h = poitrine ? 13 : dos ? 15 : 16, y = poitrine ? corsage.P[1] - 1.5 : dos ? 7 : p.hautHanches * 0.6, x = poitrine ? Math.max(4.5, corsage.P[0] * 0.27) : dos ? 7 : 6, c = 2.5;
+    const large = manteau(p), x0 = p.boutonnage === 'croise' ? 10 : 7, l = large ? Math.max(10, Math.min(17, corsage.hancheCote[0] - x0 - 2.5)) : poitrine ? 11 : 14, h = large ? Math.min(19, p.longueur - p.hautHanches * 0.3 - 6) : poitrine ? 13 : dos ? 15 : 16, y = large ? p.hautHanches * 0.3 : poitrine ? corsage.P[1] - 1.5 : dos ? 7 : p.hautHanches * 0.6, x = large ? x0 : poitrine ? Math.max(4.5, corsage.P[0] * 0.27) : dos ? 7 : 6, c = 2.5;
     const forme = [[0, 0], [l, 0], [l, h - c], [l - c, h], [c, h], [0, h - c]];
     const bords = forme.map((a, i) => ({ nom: i ? 'tour' : 'haut', pts: [a, forme[(i + 1) % 6]], marge: i ? p.marge : 3, ourlet: !i }));
     const lieu = poitrine ? [`Une seule, à gauche : à ${fmt(x)} cm du milieu devant`, `Haut à la hauteur du dessous de bras`] : [`À ${fmt(x)} cm du milieu ${dos ? 'dos' : 'devant'}, ${fmt(y)} cm sous la taille`];

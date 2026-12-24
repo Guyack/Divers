@@ -33,6 +33,7 @@ function dessiner(piece, infos, gros = 1, avant = false) {
     textes.push({ x: a[0] + (long ? 1.4 + 0.4 * gros : 0.9), y: long ? (a[1] + b[1]) / 2 + 4 : b[1] - 0.4, s: long ? 'À placer sur la pliure du tissu' : 'Pliure', c: 0.45 * (long ? gros : 1), vertical: true });
   }
   if (piece.pliure) t('couture', piece.pliure);
+  for (const l of piece.lignes ?? []) t(l.tirets ? 'couture' : 'repere', l.pts);
   const [x, y] = piece.texte;
   if (piece.sobre) gros = Math.min(gros, 1.15) * (piece.petit ? 0.62 : 0.85);
   if (piece.etroit) gros = Math.min(gros, 1.15) * 0.85;
@@ -79,7 +80,7 @@ const replier = (s, n) => s.split(' ').reduce((l, m) => { if (l.length && (l.at(
 export function planche(patron, largeur, avecCartouche = true, gros = 1, avant = false) {
   const p = patron.mesures;
   const infos = [mesures(p)];
-  let blocs = [...(avecCartouche ? [cartouche(patron)] : []), ...patron.pieces.map((q) => dessiner(q, infos, gros, avant))];
+  let blocs = [...(avecCartouche ? [cartouche(patron)] : []), ...[...patron.pieces, ...patron.doublures].map((q) => dessiner(q, infos, gros, avant))];
   largeur = Math.max(largeur, ...blocs.map((d) => Math.min(d.b.l, d.b.h)));
   blocs = blocs.map((d) => (d.b.l > largeur ? tournerDessin(d) : d)).sort((a, b) => b.b.h - a.b.h);
   const etageres = [];

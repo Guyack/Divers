@@ -98,6 +98,9 @@ function attacher(pc, pts) {
   });
 }
 
+/** Points d'un fil du col tailleur, de l'encolure au bord. */
+export const RANGS_COL = 9;
+
 /** Construit le vêtement cousu selon le patron. */
 export function mailler(patron, corps, pas = 2) {
   const p = patron.params;
@@ -311,7 +314,12 @@ export function mailler(patron, corps, pas = 2) {
     return { pc, rang, n, rangs };
   };
   let tombant = null;
-  if (patron.col) {
+  if (patron.col?.tailleur) {
+    // Col tailleur : des fils posés sur le vêtement, du devant gauche au devant droit en passant par le dos.
+    const { dos, devant } = patron.col.tailleur, cotes = [0, 1].map((s) => [...dos.map((f) => ({ ...f, pc: hauts[1][s] })), ...devant.slice(1).map((f) => ({ ...f, pc: hauts[0][s] }))]);
+    const fils = [...cotes[0]].reverse().concat(cotes[1].slice(1)), colonnes = [fils[0], ...fils, fils.at(-1)]; // les bouts sont repliés
+    tombant = { colonnes: colonnes.length, pieds: colonnes.map((f) => f.h), lies: colonnes.flatMap((f) => attacher(f.pc, Array.from({ length: RANGS_COL }, (_, j) => lerp(f.a, f.b, j / (RANGS_COL - 1))))) };
+  } else if (patron.col) {
     // Du milieu dos au milieu devant, en suivant l'encolure cousue.
     const h = patron.col.h, cols = [0, 1].map((s) => {
       const d = hauts[1][s], a = hauts[0][s], ids = [...d.bord.encolure.map((g) => d.base + g), ...[...a.bord.encolure].reverse().slice(1).map((g) => a.base + g)];
@@ -340,20 +348,20 @@ export function mailler(patron, corps, pas = 2) {
   for (const q of pieces) {
     if (['ceinture', 'pied', 'poignet'].includes(q.nom)) continue;
     for (const nom of ['cote', 'epaule', 'ourlet', 'encolure', 'emmanchure', 'taille', 'fente', 'dessous', 'entrejambe', 'fourche']) if (q.bord[nom]) q.lignes.push(nommer(q.bord[nom], nom));
-    if (q.dos && q.bord.milieu && q.nom !== 'volant' && p.ouverture !== 'devant' && p.vetement !== 'tshirt') q.lignes.push(nommer(q.bord.milieu, 'milieu'));
+    if (q.dos && q.bord.milieu && q.nom !== 'volant' && (p.ouverture !== 'devant' || p.vetement === 'manteau') && p.vetement !== 'tshirt') q.lignes.push(nommer(q.bord.milieu, 'milieu'));
     for (const d of q.pinces) q.lignes.push(nommer(d.gauche, 'pince'), nommer(d.droite, 'pince'));
   }
 
   // Pièces rapportées (col, poches), boutons et surpiqûres : posés sur le tissu, ils le suivent.
   const zones = { jupe: jupes, jambe: jupes, corsage: hauts, long: hauts, ceinture: rubans.ceinture }, ajouts = [], boutons = [];
   for (const a of patron.ajouts) {
-    const seuls = (t) => (a.seul ? t.slice(0, 1) : t);
+    const seuls = (t) => (a.cotes ? a.cotes.map((s) => t[s]) : a.seul ? t.slice(0, 1) : t);
     // Le bord est découpé au pas du tissu : la pièce suit les plis, et aucun point intérieur ne tombe dessus.
     const net = a.contour.filter((q, i, t) => dist(q, t[(i + 1) % t.length]) > 0.05), fin = Math.min(pas, 1.5);
     const m = trianguler(net.flatMap((q, i) => { const s = net[(i + 1) % net.length], k = Math.ceil(dist(q, s) / fin); return Array.from({ length: k }, (_, j) => [q[0] + ((s[0] - q[0]) * j) / k, q[1] + ((s[1] - q[1]) * j) / k]); }), fin);
-    for (const pc of seuls(zones[a.zone][a.dos ? 1 : 0])) ajouts.push({ pc, id: a.id, plat: !!a.plat, pts: m.pts, tris: m.tris, nb: m.pts.length, lies: attacher(pc, m.pts), contour: attacher(pc, reechantillonner([...a.contour, a.contour[0]], 90)) });
+    for (const pc of seuls(zones[a.zone][a.dos ? 1 : 0])) ajouts.push({ pc, id: a.id, plat: !!a.plat, fil: a.fil, fentes: a.fentes, bord: a.bord ?? [...a.contour, a.contour[0]], cote: a.cotes, niveaux: m.pts.map((q) => a.niveau?.(q) ?? 1), pts: m.pts, tris: m.tris, nb: m.pts.length, lies: attacher(pc, m.pts), contour: attacher(pc, reechantillonner([...a.contour, a.contour[0]], 90)) });
   }
-  for (const b of patron.boutons) boutons.push(attacher(zones[b.zone][0][0], [b.p])[0]);
+  for (const b of patron.boutons) boutons.push(attacher(zones[b.zone][0][b.cote ?? 0], [b.p])[0]);
   const surpiqures = patron.traits.flatMap((t) => (t.seul ? zones[t.zone][0].slice(0, 1) : zones[t.zone][0]).map((pc) => attacher(pc, reechantillonner(t.pts, 40))));
 
   // Numérotation compacte des particules.
@@ -367,11 +375,11 @@ export function mailler(patron, corps, pas = 2) {
   }
   for (let k = 0; k < cpt.length; k++) for (let c = 0; c < 3; c++) x[3 * k + c] /= cpt[k];
 
-  if (tombant) tombant.bord = tombant.bord.map((g) => 3 * particule[g]);
+  if (tombant?.bord) tombant.bord = tombant.bord.map((g) => 3 * particule[g]);
   // La ceinture s'arrête là où le corps la remplit.
   let retenue = 0;
   while (retenue > corps.retenue && corps.tour(retenue) + 0.75 < patron.chiffres.tourTaille) retenue -= 0.25;
-  return tisser({ pas, finesse: 1, retenue: Math.max(corps.retenue, retenue - 1), tombant, ajouts, boutons, surpiqures, positions: Float64Array.from(x), particule, pieces });
+  return tisser({ pas, finesse: 1, retenue: Math.max(corps.retenue, retenue - 1), tombant, ajouts, boutons, niveaux: patron.boutons.map((b) => b.niveau ?? 0), surpiqures, positions: Float64Array.from(x), particule, pieces });
 }
 
 /** Triangles, arêtes (longueur au repos lue sur le patron) et plis entre triangles voisins. */
@@ -469,9 +477,9 @@ export function raffiner(m, x) {
   };
   const r = {
     pas: m.pas / 2, retenue: m.retenue, finesse: 2 * m.finesse, pieces,
-    tombant: m.tombant && { ...m.tombant, bord: m.tombant.bord.flatMap((a, q, t) => (q ? [3 * milieu(t[q - 1] / 3, a / 3), a] : [a])) },
+    tombant: m.tombant && { ...m.tombant, ...(m.tombant.lies ? { lies: m.tombant.lies.map(placer) } : { bord: m.tombant.bord.flatMap((a, q, t) => (q ? [3 * milieu(t[q - 1] / 3, a / 3), a] : [a])) }) },
     ajouts: m.ajouts.map((a) => ({ ...a, pc: anciens.get(a.pc), lies: a.lies.map(placer), contour: a.contour.map(placer) })),
-    boutons: m.boutons.map(placer), surpiqures: m.surpiqures.map((l) => l.map(placer)),
+    boutons: m.boutons.map(placer), niveaux: m.niveaux, surpiqures: m.surpiqures.map((l) => l.map(placer)),
   };
   for (const n of pieces) delete n.source;
   return tisser(Object.assign(r, { particule: Int32Array.from(particule), positions: Float64Array.from(pos) }));

@@ -1,15 +1,16 @@
-import { BORNES, CHOIX, DEFAUT, GENRES, POSSIBLE, TISSU_CONSEILLE, VETEMENTS, colDebout, court, depart, enBas, fmt, jambes, mesuresStandard, nettoyer, permis, sansTaille } from './jupe.js';
+import { BORNES, CHOIX, DEFAUT, GENRES, POSSIBLE, TISSU_CONSEILLE, VETEMENTS, colDebout, court, depart, enBas, fmt, jambes, manteau, mesuresStandard, nettoyer, permis, sansTaille } from './jupe.js';
 import { PARTIES, partiesPossibles, tracer } from './modele.js';
 import { creerCorps } from './corps.js';
 import { mailler, raffiner } from './maillage.js';
 import { creerSimulation } from './simulation.js';
 import { COULEURS, ECHELLES, MOTIFS, TISSUS, echantillon } from './tissus.js';
 import { FORMATS, pdfPatron, svgPatron } from './impression.js';
-import { plansDeCoupe } from './coupe.js';
+import { planDeCoupe, plansDeCoupe } from './coupe.js';
 import { etapes, fournitures } from './gamme.js';
 import { brancherClaude, creerDepot } from './depot.js';
 import { monterOutils } from './page-outils.js';
 import { monterCarnet } from './page-carnet.js';
+import { STYLES } from './manteau.js';
 import { $, confirmer, enregistrer, esc } from './ecran.js';
 import { changerSorte, mesurerPhoto, oublierPhoto, photo, prendrePhoto, retrouverPhoto } from './photo.js';
 import { RETOUCHES, ZONES, actives, croquis, nettoyerRetouches } from './retouches.js';
@@ -18,10 +19,12 @@ import { creerVue } from './vue3d.js';
 const CLE = 'atelier-jupe'; // nom d'origine, gardé pour retrouver les réglages déjà enregistrés
 const lisse = (evasement, fente = 0) => ({ bas: 'lisse', evasement, fente });
 const FORMES = { Droite: lisse(0, 20), Trapèze: lisse(12), Évasée: lisse(34), 'Demi-cercle': lisse(45), Froncée: { bas: 'fronce', fente: 0 } };
+/** Un col debout ou à revers fixe lui-même la forme de l'encolure. */
+const colLibre = (p) => !colDebout(p) && p.col !== 'tailleur';
 /** Conditions d'affichage des réglages, en plus de celles du tracé. */
 const SI = {
-  ...POSSIBLE, haut: (p) => !enBas(p.vetement), ceinture: (p) => enBas(p.vetement), jambes: (p) => jambes(p.vetement), jupes: (p) => !jambes(p.vetement), largeurBas: (p) => jambes(p.vetement),
-  decolleteDevant: (p) => !colDebout(p), decolleteDos: (p) => !colDebout(p), echancrure: (p) => !colDebout(p), colFerme: (p) => p.ouverture !== 'devant',
+  ...POSSIBLE, haut: (p) => !enBas(p.vetement), ceinture: (p) => enBas(p.vetement), jambes: (p) => jambes(p.vetement), manteau, cassure: (p) => p.col === 'tailleur', encolure: (p) => p.col !== 'tailleur', jupes: (p) => !jambes(p.vetement), largeurBas: (p) => jambes(p.vetement),
+  decolleteDevant: colLibre, decolleteDos: colLibre, echancrure: colLibre, colFerme: (p) => p.ouverture !== 'devant',
   imprime: (p) => !['uni', 'photo'].includes(p.motif), parties: () => partiesPossibles(patron).length > 0,
   evasement: (p) => p.bas !== 'fronce' && !jambes(p.vetement), fronces: (p) => p.bas === 'fronce',
   ampleurVolant: (p) => p.volant > 0, longueurManche: (p) => p.manche !== 'sans', longDevant: (p) => p.ouverture === 'devant' && !court(p.vetement),
@@ -35,7 +38,7 @@ const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline',
 const FAMILLE = ['jupe', 'robe', 'trapeze', 'haut', 'top'];
 const CURSEURS = [['largeurBas', 'Tour du bas de jambe', 'cm', 1], ['evasement', 'Évasement', '°', 1], ['longueur', 'Longueur sous la taille', 'cm', 1], ['aisanceHanches', 'Aisance aux hanches', 'cm', 0.5], ['fronces', 'Ampleur des fronces', '×', 0.1], ['fente', 'Fente au dos', 'cm', 1], ['volant', 'Volant en bas', 'cm', 1], ['ampleurVolant', 'Ampleur du volant', '×', 0.1]];
 const MANCHE = [['longueurManche', 'Longueur depuis l’épaule', 'cm', 1]];
-const HAUT = [['decolleteDevant', 'Décolleté devant', 'cm', 0.5], ['decolleteDos', 'Décolleté dos', 'cm', 0.5], ['echancrure', 'Ouverture vers l’épaule', 'cm', 0.5], ['aisancePoitrine', 'Aisance à la poitrine', 'cm', 0.5]];
+const HAUT = [['cassure', 'Croisement des revers, au-dessus de la taille', 'cm', 1], ['decolleteDevant', 'Décolleté devant', 'cm', 0.5], ['decolleteDos', 'Décolleté dos', 'cm', 0.5], ['echancrure', 'Ouverture vers l’épaule', 'cm', 0.5], ['aisancePoitrine', 'Aisance à la poitrine', 'cm', 0.5]];
 const MESURES = [['poitrine', 'Tour de poitrine', 1], ['taille', 'Tour de taille'], ['hanches', 'Tour de hanches'], ['hautHanches', 'Hauteur taille-hanches'], ['aisanceTaille', 'Aisance à la taille'], ['ceinture', 'Hauteur de ceinture', 0], ['montant', 'Hauteur de montant', 2], ['cuisse', 'Tour de cuisse', 2]];
 const BUSTE = [['longueurDos', 'Longueur taille dos'], ['longueurDevant', 'Longueur taille devant'], ['hauteurPoitrine', 'Hauteur de poitrine'], ['ecartPoitrine', 'Écart de poitrine'], ['epaule', 'Longueur d’épaule'], ['carrure', 'Carrure dos'], ['encolure', 'Tour d’encolure'], ['bras', 'Tour de bras'], ['poignet', 'Tour de poignet']];
 const MARGES = [['marge', 'Coutures'], ['margeDos', 'Milieu dos'], ['ourlet', 'Ourlet']];
@@ -77,6 +80,7 @@ $('jambes').innerHTML = boutons(Object.fromEntries(Object.keys(JAMBES.pantalon).
 for (const e of document.querySelectorAll('[data-choix]')) e.innerHTML = Object.entries(CHOIX[e.dataset.choix]).map(([v, t]) => `<button type="button" data-cle="${e.dataset.choix}" data-valeur="${v}">${t}</button>`).join('');
 $('g-manche').innerHTML = MANCHE.map(curseur).join('');
 $('formes').innerHTML = boutons(Object.fromEntries(Object.keys(FORMES).map((f) => [f, f])), 'forme');
+$('styles').innerHTML = boutons(Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s[0]])), 'style');
 $('g-forme').innerHTML = CURSEURS.map(curseur).join('');
 $('g-encolure').innerHTML = HAUT.map(curseur).join('');
 $('g-mesures').innerHTML = MESURES.map(nombre).join('');
@@ -148,6 +152,7 @@ function afficher() {
   const droit = sansTaille(etat.vetement);
   presser('[data-forme]', (b) => Object.entries(FORMES[b.dataset.forme]).every(([k, v]) => (k === 'fente' && (!POSSIBLE.fente(etat) || b.dataset.forme !== 'Droite')) || etat[k] === (k === 'evasement' && droit ? Math.min(v, 24) : v)));
   for (const b of document.querySelectorAll('[data-forme]')) b.hidden = droit && ['Demi-cercle', 'Froncée'].includes(b.dataset.forme);
+  if (manteau(etat)) presser('[data-style]', (b) => Object.entries(STYLES[b.dataset.style][1]).every(([k, v]) => etat[k] === v) && etat.longueur === STYLES[b.dataset.style][2]);
   presser('[data-vetement]', (b) => b.dataset.vetement === etat.vetement);
   presser('[data-cle]', (b) => b.dataset.valeur === etat[b.dataset.cle]);
   for (const b of document.querySelectorAll('[data-cle]')) b.hidden = !permis(etat, b.dataset.cle, b.dataset.valeur);
@@ -192,7 +197,8 @@ const dessins = {
   patron: () => { $('planche').innerHTML = svgPatron(patron, 95); },
   coupe() {
     if (!plan) { $('plan').innerHTML = `<p>Une pièce est plus large que ce tissu de ${etat.laize} cm. Choisissez un tissu plus large ou réduisez l'ampleur.</p>`; return; }
-    $('plan').innerHTML = plan2 ? `<h2>Tissu principal</h2>${this.unPlan(plan)}<h2>Tissu contrasté</h2>${this.unPlan(plan2, Math.min(1, Math.max(0.45, plan2.metrage / plan.metrage)))}` : this.unPlan(plan);
+    const dl = patron.doublures.length ? planDeCoupe({ pieces: patron.doublures }, 140) : null, fin = dl ? `<h2>Doublure, en 140 cm</h2>${this.unPlan(dl, Math.min(1, dl.metrage / plan.metrage))}` : '';
+    $('plan').innerHTML = (plan2 ? `<h2>Tissu principal</h2>${this.unPlan(plan)}<h2>Tissu contrasté</h2>${this.unPlan(plan2, Math.min(1, Math.max(0.45, plan2.metrage / plan.metrage)))}` : this.unPlan(plan)) + fin;
   },
   unPlan(plan, part = 1) {
     const L = plan.metrage, l = plan.largeur, d = 1.5, n = (v) => v.toFixed(1);
@@ -202,7 +208,7 @@ const dessins = {
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
       return `<path d="M${pts.map((p) => `${n(p[0])} ${n(p[1])}`).join('L')}Z"/>${etiquette(q.titre, cx, cy, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))}`;
     }).join('');
-    return `<p><strong>${fmt(L / 100, 2)} m en ${etat.laize} cm.</strong> ${plan.plie ? 'Tissu plié en deux dans la longueur, endroit contre endroit : le bord en tirets est la pliure.' : 'Tissu à plat sur une seule épaisseur.'} ${etat.sens ? 'Toutes les pièces sont dans le même sens.' : 'Certaines pièces peuvent être tête-bêche : cochez « un seul sens » pour un imprimé orienté ou du velours.'}</p>
+    return `<p><strong>${fmt(L / 100, 2)} m en ${plan.laize} cm.</strong> ${plan.plie ? 'Tissu plié en deux dans la longueur, endroit contre endroit : le bord en tirets est la pliure.' : 'Tissu à plat sur une seule épaisseur.'} ${etat.sens ? 'Toutes les pièces sont dans le même sens.' : 'Certaines pièces peuvent être tête-bêche : cochez « un seul sens » pour un imprimé orienté ou du velours.'}</p>
       <svg viewBox="-1 -5 ${n(L + 2)} ${n(l + 11)}" style="width:${n(part * 100)}%" role="img" aria-label="Plan de coupe"><rect width="${n(L)}" height="${n(l)}"/>${formes}${plan.plie ? `<line class="pliure" x1="0" x2="${n(L)}" y1="0" y2="0"/><text x="0" y="-1.6" font-size="3">pliure</text>` : ''}
       ${Array.from({ length: Math.floor(L / 10) + 1 }, (_, i) => `<line x1="${i * 10}" x2="${i * 10}" y1="${n(l)}" y2="${n(l + (i % 5 ? 1 : 2))}"/>${i % 5 ? '' : `<text x="${i * 10 + 0.6}" y="${n(l + 4.6)}" font-size="2.8">${i * 10} cm</text>`}`).join('')}</svg>`;
   },
@@ -295,7 +301,7 @@ form.addEventListener('change', (e) => { if (e.target.id === 'photo-cm') e.targe
 form.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  const { forme, vetement, cle, valeur, genre, jambe, volet, tissu, motif, echelle, teinte, partie } = b.dataset;
+  const { forme, vetement, cle, valeur, genre, jambe, style, volet, tissu, motif, echelle, teinte, partie } = b.dataset;
   if (volet) montrerVolet(volet);
   if (b.dataset.defaut) {
     const k = b.dataset.defaut, r = { ...etat.retouches };
@@ -317,8 +323,9 @@ form.addEventListener('click', (e) => {
   if (b.dataset.cible) { cible = b.dataset.cible; afficher(); document.querySelector(`[data-cible="${cible}"]`)?.focus(); }
   if (partie) { const oui = !contrastes().includes(partie); if (oui) cible = 'couleurContraste'; recolorer({ contraste: oui ? [...etat.contraste, partie] : etat.contraste.filter((k) => k !== partie) }); }
   if (forme) changer(FORMES[forme]);
+  if (style) changer(enStyle(style));
   if (cle === 'formeEncolure') changer({ formeEncolure: valeur, decolleteDevant: { rond: 2, v: 7, carre: 4, bateau: 0, coeur: 6 }[valeur] });
-  else if (cle === 'col' && colDebout(etat) && !['chemise', 'officier'].includes(valeur)) changer({ col: valeur, decolleteDevant: 2, echancrure: 1 });
+  else if (cle === 'col' && !colLibre(etat) && ['sans', 'claudine'].includes(valeur)) changer({ col: valeur, decolleteDevant: 2, echancrure: 1 });
   else if (cle) { changer({ [cle]: valeur }); if (cle === 'ouverture') habiller(); }
   if (vetement && vetement !== etat.vetement && !(FAMILLE.includes(vetement) && FAMILLE.includes(etat.vetement))) { changer(demarrer(vetement, etat.genre)); habiller(); }
   else if (vetement && vetement !== etat.vetement) changer({
@@ -327,6 +334,8 @@ form.addEventListener('click', (e) => {
     ...(sansTaille(vetement) !== sansTaille(etat.vetement) ? { aisancePoitrine: sansTaille(vetement) ? 8 : 4, evasement: 12 } : {}),
   });
 });
+/** Un style de manteau règle d'un coup la coupe, le col et les poches ; la fente ne change que si le style le demande. */
+const enStyle = (k) => { const [, o, longueur] = STYLES[k]; return { formeEncolure: 'rond', decolleteDevant: 2, decolleteDos: 0, echancrure: 1, ...o, longueur }; };
 /** Choisir une couleur pour le tissu lui-même quitte la photo. */
 const teindre = (c) => ({ [cible]: c, ...(cible === 'couleur' && etat.motif === 'photo' ? { motif: 'uni' } : {}) });
 const direPhoto = (gardee, texte = 'La photo est trop lourde pour être gardée : il faudra la reprendre à la prochaine visite.') => { $('msg-photo').hidden = gardee; $('msg-photo').textContent = gardee ? '' : texte; };

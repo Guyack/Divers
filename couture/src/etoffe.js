@@ -132,6 +132,7 @@ export function ranger(boites, cote = COTE, max = 20) {
 
 /**
  * Feuille de détails du vêtement : rouge = relief, vert = ombre, bleu = fil.
+ * ombres : bords d'une épaisseur posée dessus ; fentes : boutonnières.
  * zones : [{ x0, y0, l, h, contour, coutures: [[points]], piqures: [{ pts, d: [retraits] }] }] en cm, à plat.
  */
 export function feuilleDetails(zones) {
@@ -151,7 +152,9 @@ export function feuilleDetails(zones) {
       for (const [l, a] of [[0.8, 0.3], [0.5, 0.4], [0.26, 0.6]]) trait(q, l, `rgba(84,196,0,${a})`);
       trait(q, 0.13, 'rgb(46,120,0)');
     }
+    for (const q of z.ombres ?? []) for (const [l, a] of [[3.4, 0.1], [2.4, 0.13], [1.6, 0.18], [0.9, 0.3], [0.4, 0.45]]) trait(q, l, `rgba(128,96,0,${a})`);
     chemin(z.contour, true); g.clip();
+    for (const q of z.fentes ?? []) { trait(q, 0.6, 'rgba(150,215,0,.7)'); trait(q, 0.16, 'rgb(60,70,0)'); }
     for (const { pts, d } of z.piqures) for (const r of d) for (const s of r ? [r, -r] : [0]) {
       const q = s ? decaler(pts, s) : pts;
       trait(q, 0.5, 'rgba(100,236,0,.45)'); trait(q, 0.2, 'rgba(84,205,0,.8)'); trait(q, 0.11, 'rgb(150,255,255)', [0.27, 0.1]);

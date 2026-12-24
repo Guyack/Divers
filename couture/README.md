@@ -2,7 +2,8 @@
 
 Un atelier numérique :
 
-- **Modèle** : pour femme et pour homme, sur mesure : jupe, robe, robe trapèze, haut à basque, top droit, chemise, t-shirt, gilet, pantalon, short. Au choix : cinq sortes de manches, cinq encolures, cols claudine, chemise ou officier, bas froncé, volant, devant boutonné, poches, doublure. Dix-sept matières, une palette de couleurs, neuf imprimés à trois échelles, et la photo de son propre tissu, des parties contrastées (col, poignets, poches, ceinture…) avec leur propre plan de coupe. Avec essayage 3D, patron PDF à l'échelle 1, plan de coupe, fournitures et étapes de montage.
+- **Modèle** : pour femme et pour homme, sur mesure : jupe, robe, robe trapèze, haut à basque, top droit, chemise, t-shirt, gilet, manteau, pantalon, short. Au choix : cinq sortes de manches, cinq encolures, cols claudine, chemise, officier ou à revers, bas froncé, volant, devant boutonné, poches, doublure. Dix-sept matières, une palette de couleurs, neuf imprimés à trois échelles, et la photo de son propre tissu, des parties contrastées (col, poignets, poches, ceinture…) avec leur propre plan de coupe. Avec essayage 3D, patron PDF à l'échelle 1, plan de coupe, fournitures et étapes de montage.
+- **Manteau** : cinq styles de départ (droit, caban, croisé long, trapèze, col officier), boutonnage droit ou croisé, revers à hauteur réglable, poches à rabat, parementures et doublure tracées pièce par pièce, avec leur plan de coupe.
 - **Retouches** (volet du modèle) : on coche ce qu'on voit sur la toile, on indique les centimètres épinglés, le patron se corrige et montre le tracé d'avant. Vingt et un défauts, des épaules à la fourche ; les retouches se gardent avec les mesures de la personne.
 - **Outils** : jupe cercle, plis, fronces, boutonnières, biais, retrait, conversions, aiguilles et points, équivalences de tailles.
 - **Carnet** : projets, mesures par personne, stock de tissus, courses, avec export et import.
@@ -29,6 +30,7 @@ Tests (Node 22 ou plus) : `npm test`
 | `src/pantalon.js` | Pantalon et short |
 | `src/retouches.js` | Défauts vus sur la toile et leur correction |
 | `src/details.js` | Manches, cols, poignets, patte de boutonnage, poches, volant |
+| `src/manteau.js` | Manteau : styles, revers, croisure, col tailleur, poches à rabat, parementures, doublure |
 | `src/modele.js` | Assemble les tracés et les détails en un vêtement |
 | `src/geom.js` | Géométrie 2D |
 | `src/corps.js` | Buste aux mesures |
@@ -61,8 +63,8 @@ Tests (Node 22 ou plus) : `npm test`
 - Les matières sont réglées à l'œil, pas mesurées sur de vrais tissus.
 - Le buste n'a pas de ventre réglable. Ses bras n'apparaissent qu'avec des manches, ses jambes qu'avec un pantalon ou un short. Les bras sont légèrement pliés, dans une pose fixe.
 - Les tailles homme standard sont des repères courants, pas un barème officiel.
-- Pas encore de veste, de manteau ni de capuche. La chemise n'a pas d'empiècement d'épaules et le gilet n'a pas de pointes. La fente de poignet et la braguette sont dans le montage, pas dans la 3D. Fente simple, sans rabat croisé.
-- Les poches dans la couture et la doublure sont dans le patron et le montage, mais pas dans la 3D. Le col claudine et les poches plaquées y sont posés sur le tissu, sans épaisseur propre.
+- Pas encore de veste ni de capuche. Le manteau a des manches en une seule pièce, sans ceinture à nouer. En 3D, sa croisure, ses revers et son col sont posés sur un devant fermé : on ne peut pas l’ouvrir. La chemise n'a pas d'empiècement d'épaules et le gilet n'a pas de pointes. La fente de poignet et la braguette sont dans le montage, pas dans la 3D. Fente simple, sans rabat croisé.
+- Les poches dans la couture, la doublure et les épaulettes sont dans le patron ou le montage, mais pas dans la 3D. Le col claudine et les poches plaquées y sont posés sur le tissu, sans épaisseur propre.
 - Le carnet n'accepte pas encore de photos.
 
 Le carnet et les réglages restent dans le navigateur (`localStorage`). Sur claude.ai, le carnet est aussi enregistré dans l'espace privé du visiteur.

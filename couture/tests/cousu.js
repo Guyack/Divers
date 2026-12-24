@@ -18,7 +18,7 @@ export function croise(p) {
 
 export function verifier(j, nom) {
   const p = j.params;
-  for (const q of j.pieces) {
+  for (const q of [...j.pieces, ...j.doublures]) {
     assert.ok(q.coupe.flat().every(Number.isFinite), `${nom} ${q.id} : cotes valides`);
     assert.equal(croise(q.coupe), null, `${nom} ${q.id} : contour de coupe simple`);
     assert.ok(Math.abs(aire(q.coupe)) > Math.abs(aire(q.couture)), `${nom} ${q.id} : la coupe entoure la couture`);
@@ -51,9 +51,30 @@ export function verifier(j, nom) {
     assert.ok(m.W >= Math.min(p.bras + 4.9, m.W + (m.h < 6 ? 0 : 99)), `${nom} : le bras passe (${m.W} pour ${p.bras})`);
   }
   const col = j.pieces.find((q) => q.id === 'col'), pied = j.pieces.find((q) => q.id === 'pied');
-  if (pied) proche(longueur(pied.bords.find((b) => b.nom === 'encolure').pts), l(haut, false, 'encolure') + l(haut, true, 'encolure') + PATTE, 0.05, `${nom} : pied de col et encolure`);
+  if (p.col === 'tailleur') {
+    // Le col se coud du milieu dos au cran : encolure dos, encolure devant, puis le début de l'anglaise.
+    const r = j.demis.find((q) => q.zone === 'long' && !q.dos).revers, d = j.pieces.find((q) => q.id === 'corsage-devant');
+    proche(longueur(col.bords[0].pts), l(haut, true, 'encolure') + dist(r.H, r.K) + dist(r.K, r.plat.N), 0.05, `${nom} : col et encolure`);
+    proche(longueur(d.bords.find((b) => b.nom === 'encolure').pts), dist(r.H, r.K), 0.01, `${nom} : encolure du devant`);
+    proche(dist(r.B, r.plat.N), dist(r.B, r.vu.N), 0.01, `${nom} : le revers se rabat sur la cassure`);
+    proche(longueur(r.plat.bord), longueur(r.vu.bord), 0.01, `${nom} : bord du revers`);
+  } else if (pied) proche(longueur(pied.bords.find((b) => b.nom === 'encolure').pts), l(haut, false, 'encolure') + l(haut, true, 'encolure') + (p.vetement === 'manteau' ? 0 : PATTE), 0.05, `${nom} : pied de col et encolure`);
   else if (col) proche(longueur(col.bords[0].pts), l(haut, false, 'encolure') + l(haut, true, 'encolure'), 0.15, `${nom} : col et encolure`);
   if (j.volant) proche(j.volant.les * j.volant.piece.l, j.volant.tour, 0.01, `${nom} : lés du volant`);
+  if (p.vetement === 'manteau') {
+    const de = (id) => j.pieces.find((q) => q.id === id) ?? j.doublures.find((q) => q.id === id), lg = (id, b) => longueur(de(id).bords.find((o) => o.nom === b).pts), par = de('revers') ? 'revers' : 'pardevant';
+    for (const b of ['milieu', ...(par === 'revers' ? ['revers', 'anglaise'] : ['croisure'])]) proche(lg(par, b), lg('corsage-devant', b), 0.01, `${nom} : parementure, ${b}`);
+    proche(lg('pardos', 'epaule'), lg(par, 'epaule'), 0.01, `${nom} : épaules des parementures`);
+    if (p.doublure) {
+      proche(lg('dl-devant', 'epaule'), lg('dl-dos', 'epaule'), 0.02, `${nom} : épaules de doublure`);
+      proche(lg('dl-devant', 'interieur'), lg(par, 'interieur') - 2, 0.15, `${nom} : doublure et parementure`);
+      proche(lg('dl-dos', 'haut'), lg('pardos', 'bas') + 2, 0.05, `${nom} : doublure dos, pli d’aisance compris`);
+      proche(lg('dl-dos', 'cote'), l('long', true, 'cote') - 2, 0.05, `${nom} : côté de doublure`);
+    }
+    for (const b of j.boutons) assert.ok(b.p[1] < p.longueur - 6 && b.p[1] > j.demis.find((q) => !q.dos).yMilieu, `${nom} : boutons sur le devant`);
+    const poche = j.ajouts.find((a) => a.id === 'poche'), d = j.demis.find((q) => !q.dos);
+    if (poche) assert.ok(Math.max(...poche.contour.map((v) => v[0])) < d.hancheCote[0] - 0.5 && Math.min(...poche.contour.map((v) => v[0])) > (p.boutonnage === 'croise' ? 7 : 3), `${nom} : poches entre boutons et côté`);
+  }
   const patte = j.pieces.find((q) => q.id === 'patte');
   if (patte) for (const q of j.pieces.filter((d) => d.bords.some((b) => b.nom === 'milieu') && /devant/i.test(d.titre))) proche(Math.min(...q.couture.map((v) => v[0])), PATTE, 1e-6, `${nom} : place de la patte`);
   for (const q of j.pieces.flatMap((d) => d.pinces)) proche(dist(q.A, q.T), dist(q.B, q.T), 0.01, `${nom} : jambes de pince`);

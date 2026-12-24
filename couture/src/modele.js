@@ -1,15 +1,16 @@
 // Un vêtement complet : on trace le haut et le bas, puis on ajoute les détails choisis.
 import { longueur } from './geom.js';
-import { PATTE, colDebout, jambes, nettoyer, sansTaille, tracerBas } from './jupe.js';
+import { PATTE, colDebout, jambes, manteau, nettoyer, sansTaille, tracerBas } from './jupe.js';
 import { actives, corriger, nettoyerRetouches } from './retouches.js';
 import { tracerPantalon } from './pantalon.js';
 import { tracerCorsage, tracerLong } from './corsage.js';
-import { placerBoutons, quartVolant, tracerBande, tracerCol, tracerColDebout, tracerManche, tracerPatte, tracerPoches, tracerVolant } from './details.js';
+import { ajoutsManteau, boutonsManteau, pansManteau, pocheRabat, tracerColTailleur } from './manteau.js';
+import { faire, placerBoutons, quartVolant, tracerBande, tracerCol, tracerColDebout, tracerManche, tracerPatte, tracerPoches, tracerVolant } from './details.js';
 
 /** Parties qu'on peut couper dans une autre couleur, et les pièces qu'elles regroupent. */
 export const PARTIES = {
   col: ['Col', 'col', 'pied', 'bande'], manche: ['Manches', 'manche'], poignet: ['Poignets', 'poignet', 'bracelet'], patte: ['Patte de boutonnage', 'patte'],
-  poche: ['Poches', 'poche'], ceinture: ['Ceinture', 'ceinture'], volant: ['Volant', 'volant'], bas: ['Bas', 'devant', 'dos'],
+  revers: ['Revers', 'revers'], poche: ['Poches', 'poche', 'rabat'], ceinture: ['Ceinture', 'ceinture'], volant: ['Volant', 'volant'], bas: ['Bas', 'devant', 'dos'],
 };
 /** Partie d'une pièce ; le bas ne se détache que s'il est coupé séparément du haut. */
 export function partieDe(patron, id) {
@@ -46,18 +47,29 @@ export function tracer(reglages) {
   const r = { params: p, mesures, retouches: actives(mesures), lBas: p.longueur - p.volant, demis: b.demis, pieces, ceinture: !haut, biais: b.biais, chiffres: b.chiffres, ajouts, boutons, traits, principales: b.pieces.filter((q) => q.id !== 'ceinture') };
 
   if (haut && p.manche !== 'sans') { r.manche = tracerManche(p, haut.devant, haut.dos); pieces.push(...r.manche.pieces); }
-  if (haut && colDebout(p)) { r.col = tracerColDebout(p, haut.devant, haut.dos); pieces.push(...r.col.pieces); }
+  if (p.col === 'tailleur') { r.col = tracerColTailleur(p, haut.devant, haut.dos, faire); pieces.push(...r.col.pieces); }
+  else if (haut && colDebout(p)) { r.col = tracerColDebout(p, haut.devant, haut.dos); pieces.push(...r.col.pieces); }
   else if (haut && (p.col !== 'sans' || p.vetement === 'tshirt')) {
     const c = p.vetement === 'tshirt' ? tracerBande(p, haut.devant, haut.dos) : tracerCol(p, haut.devant, haut.dos);
     pieces.push(c.piece);
     for (const a of c.ajouts) ajouts.push({ zone: haut.devant.zone, id: 'col', ...a });
   }
-  if (p.poches !== 'sans') {
+  if (manteau(p)) {
+    const [d, a] = b.pieces, c = pansManteau(p, haut.devant, haut.dos, d, a, faire);
+    pieces.push(...c.pieces); r.doublures = c.doublures;
+    if (p.doublure) r.doublures.push(...tracerManche({ ...p, longueurManche: p.longueurManche - 2 }, haut.devant, haut.dos).pieces.map((q) => ({ ...q, id: 'dl-manche', titre: 'Doublure manche' })));
+    ajouts.push(...ajoutsManteau(p, haut.devant)); boutons.push(...boutonsManteau(p, haut.devant));
+  }
+  if (p.poches === 'rabat') {
+    const c = pocheRabat(p, haut.devant, faire);
+    pieces.push(...c.pieces); (p.doublure ? r.doublures : pieces).push(c.sac);
+    ajouts.push({ zone, ...c.ajout });
+  } else if (p.poches !== 'sans') {
     const c = tracerPoches(p, haut?.devant);
     pieces.push(c.piece);
     if (c.ajout) ajouts.push({ zone, ...c.ajout });
   }
-  if (p.ouverture === 'devant') {
+  if (p.ouverture === 'devant' && !manteau(p)) {
     const devants = b.demis.filter((q) => !q.dos), h = b.pieces.flatMap((q) => q.bords).filter((o) => o.nom === 'milieu' && o.pts[0][0] === PATTE && o.pts[1][0] === PATTE).reduce((s, o) => s + longueur(o.pts), 0);
     pieces.push(tracerPatte(p, h));
     const yHaut = haut ? haut.devant.yMilieu : 0;
@@ -77,6 +89,7 @@ export function tracer(reglages) {
     b.chiffres.tourBas = r.volant.tour;
   }
   // Le tracé d'avant retouches accompagne chaque pièce, pour voir ce qui a bougé.
+  r.doublures ??= [];
   if (Object.keys(r.retouches).length) {
     const avant = tracer({ ...reglages, retouches: {} });
     for (const q of pieces) { const o = avant.pieces.find((a) => a.id === q.id); if (o) q.avant = o.couture; }
