@@ -90,6 +90,14 @@ export const POSSIBLE = {
   boutonnage: manteau,
   doublure: (p) => ['jupe', 'robe', 'trapeze', 'gilet', 'manteau'].includes(p.vetement),
 };
+/** Un col debout ou à revers fixe lui-même la forme de l'encolure. */
+export const colLibre = (p) => !colDebout(p) && p.col !== 'tailleur';
+/** Ce réglage chiffré agit-il sur ce vêtement ? */
+export const UTILE = {
+  largeurBas: (p) => jambes(p.vetement), evasement: (p) => p.bas !== 'fronce' && !jambes(p.vetement), fronces: (p) => p.bas === 'fronce',
+  ampleurVolant: (p) => p.volant > 0, longueurManche: (p) => p.manche !== 'sans', cassure: (p) => p.col === 'tailleur',
+  decolleteDevant: colLibre, decolleteDos: colLibre, echancrure: colLibre,
+};
 /** Une valeur précise d'une option est-elle disponible ? */
 export function permis(p, cle, v) {
   if (v === 'tailleur' || v === 'rabat') return manteau(p);

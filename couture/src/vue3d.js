@@ -52,7 +52,7 @@ export function creerVue(conteneur) {
     for (let i = 0; i < u.count; i++) u.setXY(i, 0.5 + q.getX(i) / 1.5, 0.5 + q.getZ(i) / 1.5);
     mBouton.map = new T.CanvasTexture(c); mBouton.map.colorSpace = T.SRGBColorSpace;
   }
-  let rapportes = null, boutons = null, poils = [], poil = 0;
+  let rapportes = null, boutons = null, poils = [], poil = 0, voile = false;
   let jupe = null, data = null, eclate = 0, cible = 0, hauteurSol = -110;
 
   const NV = 9, PIED = 4; // rangs du col rabattu ; rangs du pied d'un col tailleur
@@ -167,9 +167,14 @@ export function creerVue(conteneur) {
   }
 
   /** Couches de duvet, seulement pour une matière à poil. */
+  /** Tissu voilé pour voir le mannequin dessous. */
+  function voiler() {
+    for (const m of etoffes) { m.transparent = voile || m.userData.opacite < 1; m.opacity = voile ? 0.42 : (m.userData.opacite ?? 1); m.needsUpdate = true; }
+  }
+
   function velouter() {
     for (const o of poils) { scene.remove(o); o.dispose(); }
-    poils = poil && !tendu ? [jupe, rapportes, col].filter((o) => o.visible).map((o) => { const d = duvet(o); d.porteur = o; return d; }) : [];
+    poils = poil && !tendu && !voile ? [jupe, rapportes, col].filter((o) => o.visible).map((o) => { const d = duvet(o); d.porteur = o; return d; }) : [];
     if (poils.length) scene.add(...poils);
   }
 
@@ -342,11 +347,12 @@ export function creerVue(conteneur) {
   }
 
   const vue = {
-    poser(corps, maille, patron) {
+    /** fixe : la caméra ne bouge pas, même si la longueur change. */
+    poser(corps, maille, patron, fixe) {
       hauteurSol = Math.min(-105, -patron.params.longueur - 14);
       sol.position.y = hauteurSol;
       poserCorps(corps); poserJupe(maille, patron);
-      if (cadreL !== null && Math.abs(cadreL - data.L - data.large) > 10) vue.cadrer(orbite.getAzimuthalAngle());
+      if (!fixe && cadreL !== null && Math.abs(cadreL - data.L - data.large) > 10) vue.cadrer(orbite.getAzimuthalAngle());
     },
     actualiser,
     /** o : { tissu, matiere, motif, couleur, couleur2, echelle, contraste: [parties], couleurContraste, couleurBouton }. */
@@ -360,10 +366,11 @@ export function creerVue(conteneur) {
         mat.map = t; mat.roughness = m.rugueux; mat.sheen = m.brillant; mat.sheenRoughness = 0.45;
         mat.sheenColor.set(o.reflet && motif === 'photo' ? melange(o.reflet, '#ffffff', 0.15) : melange(c, '#ffffff', 0.35));
         r.uPoil.value = m.poil ?? 0; r.uReflet.value.copy(mat.sheenColor);
-        mat.transparent = !!m.opacite; mat.opacity = m.opacite ?? 1; mat.needsUpdate = true;
+        mat.userData.opacite = m.opacite ?? 1;
         r.tFil.value.dispose(); r.tFil.value = reliefFil(grain, (cm[0] + cm[1]) / 2, 0.012); r.cmFil.value.set(...cm); r.uFil.value = m.relief; r.uFroisse.value = m.froisse;
         r.uPique.value.set(m.fil ?? melange(c, clarte(c) < 0.25 ? '#ffffff' : '#000000', 0.18));
       });
+      voiler();
       mBouton.color.set(o.couleurBouton);
       const avant = [epais, filVisible];
       epais = m.epais; filVisible = !!m.fil; poil = m.poil ?? 0;
@@ -373,6 +380,16 @@ export function creerVue(conteneur) {
       if (jupe) repartir(data.maille);
     },
     tension(actif) { tendu = actif; if (jupe) repartir(data.maille); },
+    voiler(actif) { if (voile === actif) return; voile = actif; voiler(); if (jupe) velouter(); },
+    /** Place à l'écran d'un point de l'espace, en pixels. */
+    projeter(p) {
+      cam.updateMatrixWorld();
+      const v = new T.Vector3(...p).project(cam), e = rendu.domElement;
+      return [((v.x + 1) / 2) * e.clientWidth, ((1 - v.y) / 2) * e.clientHeight];
+    },
+    /** Pixels par centimètre à la hauteur d'un point, et direction de l'œil. */
+    echelle(p) { const d = cam.position.distanceTo(new T.Vector3(...p)); return rendu.domElement.clientHeight / (2 * d * Math.tan((cam.fov * Math.PI) / 360)); },
+    regard() { return cam.position.clone().sub(orbite.target).normalize().toArray(); },
     eclater(v) { cible = v ? 1 : 0; },
     /** Avance l'animation des pièces ; vrai si l'image change. */
     animer(vite) {

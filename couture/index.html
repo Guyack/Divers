@@ -30,8 +30,14 @@
         <p id="etat" role="status">Assemblage du vêtement…</p>
         <div class="outils">
           <button data-angle="0">Face</button><button data-angle="1.571">Côté</button><button data-angle="3.1416">Dos</button>
+          <button id="ajuster" aria-pressed="false">Ajuster</button>
           <button id="pieces" aria-pressed="false">À plat</button>
           <button id="tension" aria-pressed="false">Tension</button>
+        </div>
+        <div id="poignees" hidden><i id="fil" hidden></i></div>
+        <div id="modes" role="group" aria-label="Ce que l'on ajuste" hidden>
+          <button data-mode="vetement" aria-pressed="true">Vêtement</button><button data-mode="corps" aria-pressed="false">Mannequin</button>
+          <button id="annuler" disabled>Annuler</button>
         </div>
         <p id="legende" hidden><span>Souple</span><i></i><span>Tendu (6 %)</span></p>
       </div>

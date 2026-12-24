@@ -129,7 +129,7 @@ function demi(p, dos, tailleCible, cotes, bas) {
 function prolonger(q, p, total) {
   const { bords, S, P, dos } = q, cote = bords.at(-1), a = rad(p.evasement), L = p.longueur, hh = p.hautHanches;
   const dir = [Math.sin(a), Math.cos(a)], droit = sansPince(p) && p.vetement !== 'gilet' ? S[0] : 0;
-  const hanche = [Math.max(droit, Math.max((p.hanches + p.aisanceHanches) / 4, (p.taille + 6) / 4) + (dos ? -1 : 1)), hh];
+  const mini = Math.max(droit, (p.taille + 6) / 4 + (dos ? -1 : 1)), hanche = [Math.max(mini, (p.hanches + p.aisanceHanches) / 4 + (dos ? -1 : 1)), hh];
   const der = cote.segs.at(-1), haut = der[0], u = unitaire(haut, S), v = unitaire(S, hanche), m = unitaire([0, 0], [u[0] + v[0], u[1] + v[1]]);
   const courbe = courbeTangente([{ p: haut, t: u }, { p: S, t: m }, { p: hanche, t: dir }], 14);
   const avant = cote.segs.slice(0, -1).reduce((s, t) => s + longueur(t), 0) + longueur(courbe);
@@ -143,7 +143,7 @@ function prolonger(q, p, total) {
   bords.push({ nom: 'ourlet', segs: [ourlet] });
   if (dos && p.fente) bords.push({ nom: 'fente', segs: [[[0, L], pied]] });
   bords.push({ nom: 'milieu', segs: [[pied, [0, q.yMilieu]]] });
-  return { ...q, total: avant + l, hancheCote: hanche, dirCote: dir, ourlet: [...ourlet].reverse() };
+  return { ...q, total: avant + l, hancheCote: hanche, hancheMini: mini, dirCote: dir, ourlet: [...ourlet].reverse() };
 }
 
 function piece(q, p) {

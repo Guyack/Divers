@@ -98,6 +98,24 @@ function attacher(pc, pts) {
   });
 }
 
+/**
+ * Garde le tombé en cours quand un réglage change : chaque point reprend le déplacement qu'avait le tissu au même endroit du patron.
+ * x : positions actuelles, dont les premières sont celles de `ancienne`. Rend faux si les pièces ne sont plus les mêmes.
+ */
+export function reprendre(neuve, ancienne, x) {
+  const paires = neuve.pieces.map((pc) => [pc, ancienne.pieces.find((q) => q.nom === pc.nom && q.dos === pc.dos && q.signe === pc.signe)]);
+  if (neuve.pieces.length !== ancienne.pieces.length || paires.some(([, q]) => !q)) return false;
+  const { positions } = neuve, d = new Float64Array(positions.length), nb = new Uint8Array(positions.length / 3), avant = ancienne.positions;
+  for (const [pc, vieille] of paires) attacher(vieille, pc.pts).forEach(([i, j, k, ...poids], n) => {
+    const p = neuve.particule[pc.base + n], w = poids.map((v) => Math.max(0, v)), s = w[0] + w[1] + w[2];
+    [i, j, k].forEach((g, e) => { const o = 3 * ancienne.particule[g]; for (let c = 0; c < 3; c++) d[3 * p + c] += ((x[o + c] - avant[o + c]) * w[e]) / s; });
+    nb[p]++;
+  });
+  for (let i = 0; i < d.length; i++) positions[i] += d[i] / (nb[(i / 3) | 0] || 1);
+  neuve.repris = true;
+  return true;
+}
+
 /** Points d'un fil du col tailleur, de l'encolure au bord. */
 export const RANGS_COL = 9;
 

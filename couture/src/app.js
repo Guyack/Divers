@@ -1,7 +1,7 @@
-import { BORNES, CHOIX, DEFAUT, GENRES, POSSIBLE, TISSU_CONSEILLE, VETEMENTS, colDebout, court, depart, enBas, fmt, jambes, manteau, mesuresStandard, nettoyer, permis, sansTaille } from './jupe.js';
+import { BORNES, CHOIX, DEFAUT, GENRES, POSSIBLE, TISSU_CONSEILLE, UTILE, VETEMENTS, colLibre, court, depart, enBas, fmt, jambes, manteau, mesuresStandard, nettoyer, permis, sansTaille } from './jupe.js';
 import { PARTIES, partiesPossibles, tracer } from './modele.js';
 import { creerCorps } from './corps.js';
-import { mailler, raffiner } from './maillage.js';
+import { mailler, raffiner, reprendre } from './maillage.js';
 import { creerSimulation } from './simulation.js';
 import { COULEURS, ECHELLES, MOTIFS, TISSUS, echantillon } from './tissus.js';
 import { FORMATS, pdfPatron, svgPatron } from './impression.js';
@@ -14,20 +14,18 @@ import { STYLES } from './manteau.js';
 import { $, confirmer, enregistrer, esc } from './ecran.js';
 import { changerSorte, mesurerPhoto, oublierPhoto, photo, prendrePhoto, retrouverPhoto } from './photo.js';
 import { RETOUCHES, ZONES, actives, croquis, nettoyerRetouches } from './retouches.js';
+import { poigneesCorps, poigneesVetement, tirer } from './poignees.js';
 import { creerVue } from './vue3d.js';
 
 const CLE = 'atelier-jupe'; // nom d'origine, gardé pour retrouver les réglages déjà enregistrés
 const lisse = (evasement, fente = 0) => ({ bas: 'lisse', evasement, fente });
 const FORMES = { Droite: lisse(0, 20), Trapèze: lisse(12), Évasée: lisse(34), 'Demi-cercle': lisse(45), Froncée: { bas: 'fronce', fente: 0 } };
-/** Un col debout ou à revers fixe lui-même la forme de l'encolure. */
-const colLibre = (p) => !colDebout(p) && p.col !== 'tailleur';
 /** Conditions d'affichage des réglages, en plus de celles du tracé. */
 const SI = {
-  ...POSSIBLE, haut: (p) => !enBas(p.vetement), ceinture: (p) => enBas(p.vetement), jambes: (p) => jambes(p.vetement), manteau, cassure: (p) => p.col === 'tailleur', encolure: (p) => p.col !== 'tailleur', jupes: (p) => !jambes(p.vetement), largeurBas: (p) => jambes(p.vetement),
-  decolleteDevant: colLibre, decolleteDos: colLibre, echancrure: colLibre, colFerme: (p) => p.ouverture !== 'devant',
+  ...POSSIBLE, ...UTILE, haut: (p) => !enBas(p.vetement), ceinture: (p) => enBas(p.vetement), jambes: (p) => jambes(p.vetement), manteau, encolure: (p) => p.col !== 'tailleur', jupes: (p) => !jambes(p.vetement),
+  colFerme: (p) => p.ouverture !== 'devant',
   imprime: (p) => !['uni', 'photo'].includes(p.motif), parties: () => partiesPossibles(patron).length > 0,
-  evasement: (p) => p.bas !== 'fronce' && !jambes(p.vetement), fronces: (p) => p.bas === 'fronce',
-  ampleurVolant: (p) => p.volant > 0, longueurManche: (p) => p.manche !== 'sans', longDevant: (p) => p.ouverture === 'devant' && !court(p.vetement),
+  longDevant: (p) => p.ouverture === 'devant' && !court(p.vetement),
 };
 const JAMBES = { pantalon: { Étroites: 34, Droites: 40, Larges: 56 }, short: { Étroites: 56, Droites: 64, Larges: 74 } };
 const ETOFFE = { couleur: '#0f5c66', couleur2: '#fbf9f4', couleurContraste: '#e6b3b0', couleurBouton: '#fbf9f4' };
@@ -69,6 +67,8 @@ const contrastes = () => { const p = partiesPossibles(patron); return etat.contr
 function planifier() { const r = plansDeCoupe(patron, +etat.laize, etat.sens, contrastes()); plan = r.contraste || !r.coupes ? r.principal : null; plan2 = r.contraste; }
 planifier();
 let corps, maille, sim, effort = 0, avant = 0, vue, attente, carnet;
+let ajuste = false, mode = 'vetement', poignees = [], tenue = null, attendue = null;
+const pile = []; // réglages d'avant chaque geste
 let cible = 'couleur', tension = false, onglet = '3d', page = 'modele', reveil = true;
 
 // Construction des champs.
@@ -220,18 +220,28 @@ const dessins = {
 
 function habiller() { vue?.habiller({ ...Object.fromEntries(Object.keys(ETOFFE).map((k) => [k, etat[k]])), tissu: etat.tissu, matiere: TISSUS[etat.tissu], motif: etat.motif, echelle: +etat.echelle, contraste: contrastes(), reflet: photo?.reflet }); reveil = true; }
 
+/** Ce qui change la façon d'assembler : là, le vêtement se recoud depuis le début. */
+const montageDe = (p) => [p.vetement, p.genre, ...Object.keys(CHOIX).filter((k) => k !== 'formeEncolure' && k !== 'poches').map((k) => p[k])].join();
+let socle = null; // maille simple du vêtement en place, et son montage
+
 function coudre3d() {
   sim = creerSimulation(maille, corps, TISSUS[etat.tissu]);
   effort = 0;
-  vue.poser(corps, maille, patron);
+  vue.poser(corps, maille, patron, ajuste);
   vue.tension(tension);
 }
 
 function recoudre() {
+  attente = null;
   if (!vue) return;
   corps = creerCorps(patron.params);
-  maille = mailler(patron, corps, patron.chiffres.tourBas > 260 ? 3 : 2.6);
+  const montage = montageDe(patron.params), neuve = mailler(patron, corps, patron.chiffres.tourBas > 260 ? 3 : 2.6);
+  const place = neuve.positions.slice();
+  if (socle?.montage === montage) reprendre(neuve, socle.maille, sim.x);
+  socle = { montage, maille: { ...neuve, positions: place } };
+  maille = neuve;
   coudre3d();
+  if (ajuste) placer();
   reveil = true;
   $('etat').textContent = 'Le tissu se met en place…';
 }
@@ -243,6 +253,7 @@ function changer(maj, coudre = true) {
   afficher(); garder();
   if (onglet !== '3d') dessins[onglet]();
   if (coudre) { clearTimeout(attente); attente = setTimeout(recoudre, 180); }
+  if (ajuste) chiffrer();
 }
 
 const recolorer = (maj) => { changer(maj, false); habiller(); };
@@ -366,6 +377,127 @@ VUES.forEach((k, i) => {
     if (s) { const v = VUES[(i + s + VUES.length) % VUES.length]; montrer(v); $('onglet-' + v).focus(); }
   });
 });
+// Ajuster sur le mannequin : des poignées à tirer, sur le vêtement ou sur le corps.
+const repos = () => (ajuste ? 'Tirez une poignée' : 'Glissez pour tourner');
+const PAS = Object.fromEntries([...CURSEURS, ...MANCHE, ...HAUT].map(([k, , , pas]) => [k, pas]));
+const limites = ({ cle, min = -Infinity }) => ({ min: Math.max(min, +$(cle).min), max: +$(cle).max, pas: PAS[cle] ?? 0.5 });
+const vaut = (h) => Math.max(etat[h.cle], h.min ?? -Infinity);
+const dire = (h, v) => `${fmt(v)}${h.unite === '°' ? '' : ' '}${h.unite}`;
+const plus = (a, b, k) => a.map((v, i) => v + b[i] * k);
+const lieuDe = (h) => (Array.isArray(h.point) ? h.point : [0, 1, 2].map((c) => sim.x[3 * h.point + c]));
+
+function ajuster(oui) {
+  ajuste = oui; tenue = null;
+  $('ajuster').setAttribute('aria-pressed', oui);
+  $('poignees').hidden = $('modes').hidden = !oui;
+  $('vue-3d').classList.toggle('ajuste', oui);
+  if (oui && $('pieces').getAttribute('aria-pressed') === 'true') { $('pieces').setAttribute('aria-pressed', false); vue.eclater(false); }
+  vue.voiler(oui && mode === 'corps');
+  if (oui) placer();
+  if (sim && fini()) $('etat').textContent = repos();
+  reveil = true;
+}
+
+/** Pose les poignées de ce vêtement ; celles qui existent déjà restent en place, pour ne pas lâcher la main ni le clavier. */
+function placer() {
+  const liste = mode === 'corps' ? poigneesCorps(patron.params, corps) : poigneesVetement(patron, socle.maille, corps), zone = $('poignees');
+  const avant = new Map(poignees.map((h) => [h.id, h.el]));
+  poignees = liste.map((h) => {
+    let el = avant.get(h.id);
+    if (!el) {
+      el = document.createElement('button');
+      el.type = 'button'; el.className = 'poignee'; el.dataset.poignee = h.id;
+      el.setAttribute('role', 'slider');
+      el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M8.5 8.5 5 12l3.5 3.5M15.5 8.5 19 12l-3.5 3.5"/></svg><span>${h.nom}<b></b></span>`;
+      zone.append(el);
+    }
+    avant.delete(h.id);
+    return { ...h, el };
+  });
+  for (const el of avant.values()) el.remove();
+  if (tenue) tenue.h = poignees.find((h) => h.id === tenue.h.id) ?? tenue.h;
+  attendue = null;
+  chiffrer();
+}
+
+function chiffrer() {
+  for (const h of poignees) {
+    const { min, max } = limites(h), v = vaut(h), el = h.el;
+    el.querySelector('b').textContent = dire(h, v); h.mot = 0;
+    for (const [k, t] of [['label', h.nom], ['valuemin', min], ['valuemax', max], ['valuenow', v], ['valuetext', dire(h, v)]]) el.setAttribute('aria-' + k, t);
+  }
+  $('annuler').disabled = !pile.some((o) => o.pour === etat.genre + etat.vetement);
+}
+
+/** À chaque image, les poignées suivent le tissu et se cachent quand on ne peut pas les tirer d'ici. */
+function suivre() {
+  const oeil = vue.regard(), large = $('toile').clientWidth;
+  for (const h of poignees) {
+    const prise = tenue?.h.id === h.id ? tenue : attendue?.id === h.id ? attendue : null, origine = prise?.origine ?? lieuDe(h);
+    const p = prise ? plus(origine, h.axe, h.gain * (vaut(h) - prise.valeur)) : origine, [x, y] = vue.projeter(p), [u, v] = vue.projeter(plus(p, h.axe, 5));
+    const net = Math.hypot(u - x, v - y) / 5 / vue.echelle(p), face = !h.face || h.face[2] * oeil[2] > (h.face[2] > 0 ? -0.1 : 0.1);
+    h.el.hidden = !prise && (net < 0.4 || !face);
+    h.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    h.el.firstChild.style.transform = `rotate(${Math.atan2(v - y, u - x).toFixed(2)}rad)`;
+    // L'étiquette s'écrit vers l'extérieur du vêtement, sauf si elle sort de l'écran.
+    const mot = (h.mot ||= h.el.querySelector('span').offsetWidth) + 42, gauche = x <= large / 2 + 6;
+    h.el.classList.toggle('gauche', gauche ? x > mot || x > large - x : x + mot > large && x > large - x);
+    if (tenue?.h.id === h.id) {
+      const [a, b] = vue.projeter(origine);
+      $('fil').style.cssText = `width:${Math.hypot(x - a, y - b).toFixed(1)}px;transform:translate(${a.toFixed(1)}px,${b.toFixed(1)}px) rotate(${Math.atan2(y - b, x - a).toFixed(3)}rad)`;
+    }
+  }
+  $('fil').hidden = !tenue;
+}
+
+/** Retient la valeur d'avant ; une suite de petits coups de clavier compte pour un seul geste. */
+function retenir(cle, valeur, clavier) {
+  const d = pile.at(-1), t = performance.now(), pour = etat.genre + etat.vetement;
+  if (clavier && d?.clavier && d.cle === cle && d.pour === pour && t - d.t < 1500) { d.t = t; return; }
+  pile.push({ cle, valeur, pour, clavier, t });
+  if (pile.length > 60) pile.shift();
+}
+
+$('poignees').addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.poignee'), h = poignees.find((q) => q.el === el);
+  if (!h || tenue || e.button) return;
+  e.preventDefault();
+  el.setPointerCapture(e.pointerId); el.focus({ preventScroll: true });
+  for (const q of poignees) q.el.classList.toggle('montree', q === h);
+  el.classList.add('tenue');
+  const origine = [...lieuDe(h)], [x, y] = vue.projeter(origine), [u, v] = vue.projeter(plus(origine, h.axe, 5));
+  tenue = { h, doigt: e.pointerId, origine, valeur: vaut(h), brut: etat[h.cle], x: e.clientX, y: e.clientY, sens: [(u - x) / 5, (v - y) / 5] };
+});
+$('poignees').addEventListener('pointermove', (e) => {
+  if (e.pointerId !== tenue?.doigt) return;
+  const { h, sens: [u, v] } = tenue, d = ((e.clientX - tenue.x) * u + (e.clientY - tenue.y) * v) / (u * u + v * v), n = tirer(h, tenue.valeur, d, limites(h));
+  if (Math.abs(n - vaut(h)) > 1e-6) changer({ [h.cle]: n });
+});
+for (const nom of ['pointerup', 'pointercancel', 'lostpointercapture']) $('poignees').addEventListener(nom, (e) => {
+  if (e.pointerId !== tenue?.doigt) return;
+  const { h, origine, valeur, brut } = tenue;
+  h.el.classList.remove('tenue');
+  if (nom === 'pointercancel') changer({ [h.cle]: brut });
+  else if (etat[h.cle] !== brut) { retenir(h.cle, brut); attendue = attente ? { id: h.id, origine, valeur } : null; }
+  tenue = null;
+  chiffrer();
+});
+$('poignees').addEventListener('keydown', (e) => {
+  const s = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[e.key], h = poignees.find((q) => q.el === e.target);
+  if (!s || !h || tenue) return;
+  e.preventDefault();
+  const l = limites(h), v = vaut(h), n = tirer(h, v, s * l.pas * h.gain, l);
+  if (n !== v) { retenir(h.cle, etat[h.cle], true); changer({ [h.cle]: n }); }
+});
+$('modes').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b?.dataset.mode) { mode = b.dataset.mode; presser('[data-mode]', (q) => q === b); ajuster(true); }
+  if (b?.id === 'annuler') {
+    const i = pile.findLastIndex((o) => o.pour === etat.genre + etat.vetement);
+    if (i >= 0) { const [o] = pile.splice(i, 1); changer({ [o.cle]: o.valeur }); }
+  }
+});
+
 const calme = matchMedia('(prefers-reduced-motion: reduce)');
 document.querySelector('.outils').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -374,7 +506,8 @@ document.querySelector('.outils').addEventListener('click', (e) => {
   else {
     const v = b.getAttribute('aria-pressed') !== 'true';
     b.setAttribute('aria-pressed', v);
-    if (b.id === 'pieces') vue.eclater(v);
+    if (b.id === 'pieces') { vue.eclater(v); if (v) ajuster(false); }
+    else if (b.id === 'ajuster') ajuster(v);
     else { tension = v; vue.tension(v); $('legende').hidden = !v; }
   }
   reveil = true;
@@ -459,12 +592,13 @@ function image(heure = 0) {
     bouge = sim.images > n;
     if (fini()) {
       if (maille.finesse === 1 && effort / sim.images < TROP_LENT) { maille = raffiner(maille, sim.x); coudre3d(); $('etat').textContent = 'Les plis se précisent…'; }
-      else $('etat').textContent = 'Glissez pour tourner';
+      else $('etat').textContent = repos();
     }
   }
   if (vue.animer(calme.matches)) bouge = true;
   if (bouge || reveil) { vue.actualiser(sim.x, tension ? sim.tension() : null); reveil = false; }
   vue.rendre();
+  if (ajuste) suivre();
 }
 
 afficher();

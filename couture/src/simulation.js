@@ -61,7 +61,7 @@ export function creerSimulation(m, corps, tissu) {
   const appuis = corps.appuis, ecart = ECART * m.pas, chercher = rencontres(n, m.tris, ecart * 1.5), paires = [];
   let etape = 0, nq = 0;
   const sim = {
-    x, n, vitesse: Infinity, images: 0,
+    x, n, vitesse: Infinity, images: m.repris ? 20 : 0, // un vêtement repris est déjà assemblé
     /** Une image entière. */
     avancer() { do sim.pas(); while (etape); },
     /** Un petit pas de temps : l'affichage peut reprendre la main entre deux. */
