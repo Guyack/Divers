@@ -19,13 +19,16 @@ data class Fiche(
     val force: Int? = null,
     val base: Boolean = false,
     val perso: Boolean = false,
+    /** Thématique ; vide pour « Mes sujets » et les fiches personnelles non classées. */
+    val tq: String = "",
     val maj: Long = 0,
     val efface: Boolean = false,
 )
 
 @Serializable data class Theme(val id: String, val nom: String, val court: String)
 @Serializable data class Beaufort(val nom: String, val vitesse: String, val noeuds: String, val vagues: Double, val terre: String, val mer: String)
-@Serializable data class Niveau(val id: String, val nom: String, val but: String, val cours: String)
+/** Subdivision d'un cours : ses dossiers, ses fiches, ses exercices. */
+@Serializable data class Thematique(val id: String, val nom: String, val but: String, val cours: String)
 @Serializable data class Periode(val nom: String, val debut: Int, val fin: Int)
 
 /** Bloc de texte d'un dossier. t : h titre, p paragraphe, l liste, eq formule, fig figure, tab tableau. */
@@ -43,7 +46,7 @@ data class Bloc(
 )
 
 @Serializable data class Source(val texte: String, val url: String? = null)
-@Serializable data class Dossier(val id: String, val niveau: String, val titre: String, val but: String, val corps: List<Bloc>, val retenir: List<String>, val sources: List<Source>)
+@Serializable data class Dossier(val id: String, val tq: String, val titre: String, val but: String, val corps: List<Bloc>, val retenir: List<String>, val sources: List<Source>)
 @Serializable data class Question(val id: String, val cours: String, val s: String, val t: String, val faux: List<String>, val x: String)
 @Serializable data class Option(val texte: String, val juste: Boolean, val note: String)
 @Serializable data class Etape(val q: String, val options: List<Option>)
@@ -54,16 +57,21 @@ data class Contenu(
     val themes: List<Theme>,
     val beaufort: List<Beaufort>,
     val fiches: List<Fiche>,
-    val niveaux: List<Niveau>,
+    val thematiques: List<Thematique>,
     val dossiers: List<Dossier>,
     val questions: List<Question>,
     val cas: List<Cas>,
 ) {
     private val parId by lazy { fiches.associateBy { it.id } }
-    private val coursDe by lazy { niveaux.associate { it.id to it.cours } }
+    private val tqParId by lazy { thematiques.associateBy { it.id } }
     fun fiche(id: String) = parId.getValue(id)
     fun dossier(id: String) = dossiers.first { it.id == id }
-    fun coursDe(d: Dossier) = coursDe.getValue(d.niveau)
+    fun thematique(id: String) = tqParId[id]
+    fun thematiquesDe(cours: String) = thematiques.filter { it.cours == cours }
+    fun coursDe(d: Dossier) = tqParId.getValue(d.tq).cours
+    fun dossiersDuTheme(tq: String) = dossiers.filter { it.tq == tq }
+    fun casDuTheme(tq: String) = cas.filter { c -> c.dossiers.any { dossier(it).tq == tq } }
+    fun calculsDuTheme(tq: String) = CALCULS.filterValues { dossier(it.cours).tq == tq }.keys.toList()
     fun dossiersDe(cours: String) = dossiers.filter { coursDe(it) == cours }
     fun questionsDe(dossier: String) = questions.filter { it.cours == dossier }
 

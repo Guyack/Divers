@@ -92,7 +92,7 @@ class LogiqueTest {
 
     @Test fun `contenu complet et relie`() {
         with(contenu) {
-            assertEquals(337, fiches.size); assertEquals(27, dossiers.size); assertEquals(10, cas.size); assertEquals(13, beaufort.size)
+            assertEquals(382, fiches.size); assertEquals(27, dossiers.size); assertEquals(10, cas.size); assertEquals(13, beaufort.size)
             val ids = fiches.map { it.id } + questions.map { it.id }; assertEquals(ids.size, ids.toSet().size)
             for (d in dossiers) { assertEquals(d.id, 4, questionsDe(d.id).size); assertTrue(d.id, d.corps.all { it.t in listOf("h", "p", "l", "eq", "fig", "tab") }); assertTrue(COURS.any { it.first == coursDe(d) }) }
             for (c in cas) { c.dossiers.forEach { dossier(it) }; assertTrue(c.etapes.all { e -> e.options.count { it.juste } == 1 }) }
@@ -101,6 +101,30 @@ class LogiqueTest {
             repeat(10) { for (f in l) { val q = question(f, l, h)!!; assertEquals(f.id, if (f.faux != null) 3 else 4, q.choix.size); assertEquals(f.id, q.choix.size, q.choix.toSet().size); assertTrue(q.bonne in q.choix) } }
             repeat(100) { val p = paires(l, emptyMap(), 100, 7, h); assertEquals(7, p.map(::reponse).toSet().size) }
         }
+    }
+
+    @Test fun `thematiques, tout est range et chaque exercice propose a de quoi tourner`() {
+        val e = Etat(contenu, Depot({ null }) {}); val h = hasard(5)
+        with(contenu) {
+            assertEquals(listOf(9, 6, 6), COURS.map { thematiquesDe(it.first).size }); assertEquals(dossiers, thematiques.flatMap { dossiersDuTheme(it.id) })
+            assertTrue(fiches.all { thematique(it.tq)!!.cours == it.th }); assertEquals(CALCULS.keys, thematiques.flatMap { calculsDuTheme(it.id) }.toSet()); assertEquals(cas.toSet(), thematiques.flatMap { casDuTheme(it.id) }.toSet())
+            for (t in thematiques) {
+                val l = e.posablesDe(t.id); val jeux = e.exercicesDe(t.id); assertTrue("${t.id} : ${l.size} fiches", l.size >= 10); assertTrue("${t.id} : $jeux", "rafale" in jeux)
+                if ("frise" in jeux) repeat(20) { val ev = evenements(l, emptyMap(), 100, h); assertEquals(t.id, 8, ev.size); assertEquals(8, ev.map { it.an }.toSet().size) }
+                if ("paires" in jeux) repeat(20) { val p = paires(l, emptyMap(), 100, 7, h); assertTrue(t.id, p.size >= 4 && p.all { it.tq == t.id }) }
+                repeat(5) { for (f in l) assertNotNull(f.id, question(f, e.posables, h)) }
+            }
+            // Les erreurs proposées viennent de la même thématique dès qu'elle en a assez.
+            repeat(20) { val q = question(fiche("v-m-cnr"), e.posables, h)!!; assertTrue(q.choix.all { c -> fiches.first { it.t == c }.tq == "signal" }) }
+        }
+    }
+    @Test fun `thematiques, fiche personnelle, revision et records separes`() {
+        val e = Etat(contenu, Depot({ null }) {}); val avant = e.acquisDuTheme("signal").total
+        e.depot.mettre(Fiche("", "vent", "Lobe", "Forme du faisceau", tq = "signal")); assertEquals(avant + 1, e.acquisDuTheme("signal").total); assertEquals("signal", e.depot.fiches.single().tq)
+        e.depot.mettre(e.depot.fiches.single().copy(th = "libre")); assertEquals("", e.depot.fiches.single().tq)
+        e.depot.importer("""{"progres":{"mem":{"v-m-cnr":{"n":1,"du":1,"maj":1},"n-pax":{"n":1,"du":1,"maj":1}}},"fiches":[]}""")
+        assertEquals(listOf("v-m-cnr"), e.dues("signal")); assertEquals(listOf("n-pax"), e.dues("antiquite")); assertEquals(2, e.dues().size)
+        assertTrue(e.depot.partie("rafale", 9)); assertTrue(e.depot.partie("rafale", 4, "signal")); assertEquals(9, e.depot.progres.records["rafale"]); assertEquals(4, e.depot.progres.records["rafale.signal"])
     }
 
     @Test fun `memoire, monte quand la fiche est due, redescend sur erreur`() {

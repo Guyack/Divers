@@ -59,6 +59,8 @@ fun question(f: Fiche, toutes: List<Fiche>, h: Hasard = alea): QuestionFiche? {
     if (faux == null) {
         var proches = melanger(toutes.filter { g -> g.th == f.th && g.faux == null && g.id != f.id && (g.an != null) == (f.an != null) && (g.force != null) == (f.force != null) && (g.ex != null) == (f.ex != null) }, h)
         fun verbe(g: Fiche) = g.t.startsWith("to ")
+        // Les erreurs proposées viennent d'abord de la même thématique : elles sont plus proches, donc plus utiles.
+        proches = proches.sortedBy { it.tq != f.tq }
         // Anglais : un verbe parmi des verbes, sinon la forme trahit la réponse.
         if (f.ex != null) proches = proches.sortedBy { verbe(it) != verbe(f) }
         // Dates : ni trop voisines, ni évidentes. Beaufort : au moins deux forces d'écart.
@@ -80,12 +82,25 @@ private fun ecartDate(a: Int, b: Int): Double { val e = abs(a - b).toDouble(); v
 
 /** Fiches d'un même genre, aux réponses et aux définitions toutes différentes. */
 fun paires(fiches: List<Fiche>, mem: Map<String, Memoire>, auj: Long, nombre: Int = 5, h: Hasard = alea): List<Fiche> {
-    val assez = fiches.filter { it.faux == null && it.force == null }.groupBy { it.th to (it.an != null) }.values.filter { it.size >= 4 }
+    // Une seule thématique à la fois, pour que les définitions se ressemblent ; les fiches personnelles non classées s'ajoutent à toutes celles de leur cours.
+    val (classees, autres) = fiches.filter { it.faux == null && it.force == null }.partition { it.tq.isNotEmpty() }
+    val groupes = classees.groupBy { it.tq to (it.an != null) }.values.map { l -> l + autres.filter { it.th == l[0].th && (it.an != null) == (l[0].an != null) } } + autres.groupBy { it.th to (it.an != null) }.values
+    val assez = groupes.filter { it.size >= nombre }.ifEmpty { groupes.filter { it.size >= 4 } }
     if (assez.isEmpty()) return emptyList()
     val g = assez[floor(h() * assez.size).toInt()]; val pris = mutableListOf<Fiche>()
     for (f in choisir(g, mem, auj, g.size, h)) {
         if (pris.any { reponse(it) == reponse(f) || it.s == f.s }) continue
         pris += f; if (pris.size == nombre) break
+    }
+    return pris
+}
+
+/** Huit événements à situer, espacés de plus de 12 ans ; l'écart se réduit si le sujet couvre une période courte. */
+fun evenements(fiches: List<Fiche>, mem: Map<String, Memoire>, auj: Long, h: Hasard = alea): List<Fiche> {
+    val l = choisir(fiches.filter { it.an != null }, mem, auj, 999, h); var pris = emptyList<Fiche>()
+    for (ecart in listOf(12, 6, 3, 1, 0)) {
+        pris = l.fold(emptyList()) { r, f -> if (r.size < 8 && r.all { abs(it.an!! - f.an!!) > ecart }) r + f else r }
+        if (pris.size == 8) break
     }
     return pris
 }

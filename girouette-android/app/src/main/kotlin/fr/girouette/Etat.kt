@@ -13,6 +13,7 @@ class Etat(val contenu: Contenu, val depot: Depot) {
     val toutes get() = contenu.fiches + depot.fiches
     /** Le vocabulaire élémentaire du vent reste consultable, mais n'est plus demandé. */
     val posables get() = toutes.filter { !it.base }
+    fun posablesDe(sujet: String) = if (sujet == "tout") posables else posables.filter { it.th == sujet || it.tq == sujet }
     fun fiche(id: String) = toutes.firstOrNull { it.id == id }
 
     fun vues(dossier: String) = contenu.questionsDe(dossier).count { it.id in mem }
@@ -30,9 +31,11 @@ class Etat(val contenu: Contenu, val depot: Depot) {
         return ordre.firstNotNullOfOrNull { c -> contenu.dossiersDe(c).firstOrNull { !fini(it.id) } }
     }
     /** Identifiants des questions de cours et des fiches à revoir aujourd'hui. */
-    fun dues(auj: Long = jour()) = (contenu.questions.map { it.id } + posables.map { it.id }).filter { id -> mem[id]?.let { it.du <= auj } == true }
+    fun dues(tq: String? = null, auj: Long = jour()) = (if (tq == null) contenu.questions.map { it.id } + posables.map { it.id } else elements(tq)).filter { id -> mem[id]?.let { it.du <= auj } == true }
+    /** Questions de contrôle et fiches d'une thématique. */
+    private fun elements(tq: String) = contenu.dossiersDuTheme(tq).flatMap { d -> contenu.questionsDe(d.id).map { it.id } } + posablesDe(tq).map { it.id }
     /** Énoncés à proposer : à revoir, puis jamais vus, puis les moins sus. */
-    fun calculsDuJour() = melanger(CALCULS.keys.toList()).sortedBy { k -> val m = mem["calc-$k"]; if (m == null) 1 else if (m.du <= jour()) 0 else 2 + m.n }.take(3)
+    fun calculsDuJour(tq: String? = null) = melanger(if (tq == null) CALCULS.keys.toList() else contenu.calculsDuTheme(tq)).sortedBy { k -> val m = mem["calc-$k"]; if (m == null) 1 else if (m.du <= jour()) 0 else 2 + m.n }.take(3)
 
     fun exercicesFaits() = depot.faitLe(jour()).filter { it in JEUX }
     fun prochainExercice(): String { val faits = exercicesFaits(); val p = programme(jour()); return p.firstOrNull { it !in faits } ?: p[faits.size % p.size] }
@@ -40,7 +43,21 @@ class Etat(val contenu: Contenu, val depot: Depot) {
     class Acquis(val acquises: Int, val vues: Int, val total: Int)
     fun acquis(theme: String): Acquis {
         val ids = posables.filter { it.th == theme }.map { it.id } + if (COURS.any { it.first == theme }) contenu.dossiersDe(theme).flatMap { d -> contenu.questionsDe(d.id).map { it.id } } else emptyList()
+        return acquis(ids)
+    }
+    fun acquisDuTheme(tq: String) = acquis(elements(tq))
+    private fun acquis(ids: List<String>): Acquis {
         return Acquis(ids.count { (mem[it]?.n ?: 0) >= ACQUIS }, ids.count { it in mem }, ids.size)
+    }
+
+    /** Les exercices qu'une thématique, ou « Mes sujets », a assez de fiches pour alimenter. */
+    fun exercicesDe(sujet: String): List<String> {
+        val l = posablesDe(sujet)
+        return listOfNotNull(
+            "souffle".takeIf { sujet == "observer" }, "isobares".takeIf { sujet == "observer" || sujet == "equilibres" },
+            "mot".takeIf { l.count(::composable) >= 6 }, "frise".takeIf { l.count { it.an != null } >= 8 },
+            "paires".takeIf { paires(l, emptyMap(), 0).size >= 4 }, "rafale".takeIf { l.size >= if (sujet == "libre") 4 else 8 },
+        )
     }
 
     class Etape(val nom: String, val texte: String, val route: String, val fait: Boolean)
@@ -49,7 +66,7 @@ class Etat(val contenu: Contenu, val depot: Depot) {
         val faits = depot.faitLe(jour()); val du = dues().size; val d = prochainDossier(); val j = prochainExercice()
         return listOfNotNull(
             if (du > 0 || "revision" in faits) Etape("Révision", if (du > 0) "${pluriel(du, "question")} à revoir" else "Tout est revu", "revision", du == 0) else null,
-            d?.let { Etape(it.titre, "Dossier. ${it.but}", "dossier-${it.id}", "lecture" in faits) },
+            d?.let { Etape(it.titre, "Dossier : ${contenu.thematique(it.tq)!!.nom}", "dossier-${it.id}", "lecture" in faits) },
             Etape("Applications numériques", "Trois calculs sur le vent et le lidar", "calculs", "calculs" in faits),
             Etape(EXERCICES.getValue(j).nom, "Exercice. ${EXERCICES.getValue(j).but}", "jeu-$j-tout", exercicesFaits().isNotEmpty()),
         )
@@ -67,8 +84,8 @@ class Exercice(val nom: String, val but: String, val sujet: Boolean = false)
 val EXERCICES = mapOf(
     "souffle" to Exercice("État de la mer", "Estimer la force du vent à vue"),
     "isobares" to Exercice("Isobares", "Lire une carte et ses symboles"),
-    "mot" to Exercice("Mot juste", "Retrouver le mot anglais dans sa phrase"),
-    "frise" to Exercice("Chronologie", "Situer sept événements les uns par rapport aux autres"),
+    "mot" to Exercice("Mot juste", "Retrouver le mot anglais dans sa phrase", true),
+    "frise" to Exercice("Chronologie", "Situer sept événements les uns par rapport aux autres", true),
     "paires" to Exercice("Correspondances", "Associer termes et définitions, avec des intrus", true),
     "rafale" to Exercice("Rafale", "Répondre juste, en 60 secondes", true),
 )

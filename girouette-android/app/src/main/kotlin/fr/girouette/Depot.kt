@@ -26,8 +26,11 @@ fun fusionner(a: Progres, b: Progres) = Progres(
 
 fun nettoyer(f: Fiche) = Fiche(
     id = f.id, th = if (f.th in listOf("vent", "anglais", "epoques")) f.th else "libre", t = f.t.trim().take(80), s = f.s.trim().take(160), x = f.x.trim().take(400),
-    an = f.an, perso = true, maj = f.maj, efface = f.efface,
+    an = f.an, perso = true, maj = f.maj, efface = f.efface, tq = if (f.th == "libre") "" else f.tq.take(20),
 )
+
+/** Un record par exercice et par sujet : une thématique étroite ne se compare pas à l'ensemble. */
+fun cleRecord(jeu: String, sujet: String) = if (sujet == "tout") jeu else "$jeu.$sujet"
 
 /** Progrès et fiches personnelles, enregistrés dans un fichier privé de l'app. Même format que la version web. */
 class Depot(lire: () -> String?, private val ecrire: (String) -> Unit) {
@@ -48,9 +51,9 @@ class Depot(lire: () -> String?, private val ecrire: (String) -> Unit) {
     fun noter(id: String, juste: Boolean) { progres = progres.copy(mem = progres.mem + (id to noter(progres.mem[id], juste, jour()))); sauver() }
     private fun ajouterJour(type: String) { val d = jour(); progres = progres.copy(jours = progres.jours + (d to progres.jours[d].orEmpty() + (cle() to type))) }
     /** Enregistre un exercice fini. Renvoie vrai si le score est un record. */
-    fun partie(jeu: String, score: Int): Boolean {
-        val record = score > (progres.records[jeu] ?: 0)
-        ajouterJour(jeu); if (record) progres = progres.copy(records = progres.records + (jeu to score))
+    fun partie(jeu: String, score: Int, sujet: String = "tout"): Boolean {
+        val cle = cleRecord(jeu, sujet); val record = score > (progres.records[cle] ?: 0)
+        ajouterJour(jeu); if (record) progres = progres.copy(records = progres.records + (cle to score))
         sauver(); return record
     }
     /** Note une activité du jour qui n'est pas un exercice : lecture, revision, calculs. */

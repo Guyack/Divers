@@ -56,7 +56,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import fr.girouette.*
 import kotlinx.coroutines.delay
 
@@ -95,14 +94,15 @@ fun App(e: Etat, depart: String = Nav.ACCUEIL, barreSombre: (Boolean) -> Unit = 
                 garde.SaveableStateProvider(ici.id) {
                     when (type) {
                         "cours" -> Sommaire(e, reste, nav); "dossier" -> EcranDossier(e, reste, nav); "cas" -> EcranCas(e, reste, nav)
-                        "revision" -> Revision(e, nav); "calculs" -> SerieCalculs(e, nav)
+                        "theme" -> EcranThematique(e, reste, nav); "etudes" -> EcranEtudes(e, nav); "sujets" -> EcranSujets(e, reste, nav)
+                        "revision" -> Revision(e, reste.ifEmpty { null }, nav); "calculs" -> SerieCalculs(e, reste.ifEmpty { null }, nav)
                         "jeu" -> EcranJeu(e, reste.substringBefore('-'), reste.substringAfter('-'), nav)
-                        "fiches" -> EcranFiches(e, nav); "fiche" -> EditerFiche(e, reste, nav); "transfert" -> Transfert(e, nav)
+                        "fiches" -> EcranFiches(e, reste.ifEmpty { null }, nav); "fiche" -> EditerFiche(e, reste, nav); "transfert" -> Transfert(e, nav)
                         else -> Accueil(e, nav)
                     }
                 }
             }
-            if (type != "jeu" && !clavier) Menu(if (type in listOf("cours", "dossier", "cas")) "cours-vent" else if (type.startsWith("fiche")) "fiches" else Nav.ACCUEIL, nav)
+            if (type != "jeu" && !clavier) Menu(if (type in listOf("cours", "theme", "dossier", "etudes", "cas") || type in listOf("revision", "calculs") && reste.isNotEmpty()) "cours-vent" else if (type.startsWith("fiche")) "fiches" else Nav.ACCUEIL, nav)
         }
         if (accueil) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MER))
         nav.avis?.let { a ->
@@ -132,7 +132,7 @@ private fun Menu(actif: String, nav: Nav) {
 // --- Aujourd'hui ---
 @Composable
 private fun Accueil(e: Etat, nav: Nav) {
-    val plan = e.plan(); val i = plan.indexOfFirst { !it.fait }; val x = plan.getOrNull(i) ?: plan.last(); val h = LocalConfiguration.current.screenHeightDp; var sujet by remember { mutableStateOf<String?>(null) }; val faits = e.exercicesFaits()
+    val plan = e.plan(); val i = plan.indexOfFirst { !it.fait }; val x = plan.getOrNull(i) ?: plan.last(); val h = LocalConfiguration.current.screenHeightDp; val faits = e.exercicesFaits()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().height((h * 0.44f).coerceIn(260f, 430f).dp).background(MER), Alignment.BottomStart) {
             SceneVents(jour(), Modifier.fillMaxSize())
@@ -146,26 +146,16 @@ private fun Accueil(e: Etat, nav: Nav) {
             Espace(28.dp); Titre("Tous les exercices"); Espace(4.dp)
             programme(jour()).forEachIndexed { k, id ->
                 val g = EXERCICES.getValue(id); val r = e.depot.progres.records[id] ?: 0
-                Rang(g.nom, g.but, if (id in faits) "Fait" else if (r > 0) "Record $r" else "", id in faits, filet = k > 0) { if (g.sujet) sujet = id else nav.aller("jeu-$id-tout") }
+                Rang(g.nom, g.but, if (id in faits) "Fait" else if (r > 0) "Record $r" else "", id in faits, filet = k > 0) { nav.aller(if (g.sujet) "sujets-$id" else "jeu-$id-tout") }
             }
             Espace(28.dp); Titre("Progression"); Espace(6.dp)
             for (t in e.contenu.themes) {
                 val a = e.acquis(t.id); if (a.total == 0) continue
-                Column(Modifier.padding(vertical = 11.dp)) { Texte(t.nom, Styles.fort); Doux(if (a.vues > 0) "${pluriel(a.acquises, "acquise")} sur ${a.total}, ${pluriel(a.vues, "vue")}" else "${a.total} questions et fiches", Styles.moyen); Espace(8.dp); Barre(a.acquises.toFloat() / a.total, a.vues.toFloat() / a.total) }
+                Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { nav.aller(if (t.id == "libre") "fiches" else "cours-${t.id}") }.padding(vertical = 11.dp)) { Texte(t.nom, Styles.fort); Doux(if (a.vues > 0) "${pluriel(a.acquises, "acquise")} sur ${a.total}, ${pluriel(a.vues, "vue")}" else "${a.total} questions et fiches", Styles.moyen); Espace(8.dp); Barre(a.acquises.toFloat() / a.total, a.vues.toFloat() / a.total) }
             }
             Espace(10.dp); Doux("Une question ou une fiche est acquise après trois bonnes réponses, à des jours différents.", Styles.moyen)
             Box(Modifier.clickable(role = Role.Button) { nav.aller("transfert") }.heightIn(min = 48.dp), Alignment.CenterStart) { Doux("Transférer mes progrès", Styles.moyen.copy(textDecoration = TextDecoration.Underline)) }
             Espace(28.dp)
-        }
-    }
-    sujet?.let { id ->
-        val possibles = e.contenu.themes.filter { t -> e.posables.count { it.th == t.id } >= 4 }
-        Dialog({ sujet = null }) {
-            Column(Modifier.clip(RoundedCornerShape(4.dp)).background(LocalCouleurs.current.fond).verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(8.dp)) {
-                Titre(EXERCICES.getValue(id).nom); Espace(2.dp)
-                for ((th, nom) in listOf("tout" to "Tous les sujets") + possibles.map { it.id to it.nom }) Bouton(nom, Modifier.fillMaxWidth(), centre = false) { sujet = null; nav.aller("jeu-$id-$th") }
-                Bouton("Annuler", Modifier.fillMaxWidth(), discret = true, centre = false) { sujet = null }
-            }
         }
     }
 }
@@ -179,18 +169,21 @@ private fun EcranJeu(e: Etat, id: String, sujet: String, nav: Nav) {
     if (b == null) androidx.compose.runtime.key(numero) {
         val rates = remember { linkedMapOf<String, Fiche>() }
         val partie = remember {
-            Partie(e, e.posables.filter { sujet == "tout" || it.th == sujet }, { f, ok -> e.depot.noter(f.id, ok); if (!ok) rates[f.id] = f }, { p, s -> part = p; compte = s }) { score, total, unite ->
-                if (bilan == null) { if (total == 0) { nav.avis = Avis("Aucune réponse : l’exercice n’est pas compté."); nav.accueil() } else bilan = Bilan(score, total, unite, e.depot.partie(id, score), rates.values.toList()) }
+            Partie(e, e.posablesDe(sujet), { f, ok -> e.depot.noter(f.id, ok); if (!ok) rates[f.id] = f }, { p, s -> part = p; compte = s }) { score, total, unite ->
+                if (bilan == null) { if (total == 0) { nav.avis = Avis("Aucune réponse : l’exercice n’est pas compté."); nav.retour() } else bilan = Bilan(score, total, unite, e.depot.partie(id, score, sujet), rates.values.toList()) }
             }
         }
         Column(Modifier.fillMaxSize()) {
-            Page { Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Box(Modifier.clickable(role = Role.Button) { nav.accueil() }.heightIn(min = 48.dp), Alignment.CenterStart) { Doux("Quitter", Styles.moyen) }; Barre(part, modifier = Modifier.weight(1f)); Texte(compte, Styles.fort, modifier = Modifier.widthIn(min = 32.dp), align = androidx.compose.ui.text.style.TextAlign.End) } }
+            Page { Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Box(Modifier.clickable(role = Role.Button) { nav.retour() }.heightIn(min = 48.dp), Alignment.CenterStart) { Doux("Quitter", Styles.moyen) }; Barre(part, modifier = Modifier.weight(1f)); Texte(compte, Styles.fort, modifier = Modifier.widthIn(min = 32.dp), align = androidx.compose.ui.text.style.TextAlign.End) } }
             Jouer(id, partie)
         }
     } else Defilant {
         val reste = programme(jour()).any { it !in e.exercicesFaits() }; val suivant = e.prochainExercice()
-        Espace(40.dp); Doux(g.nom); Titre("${b.score} / ${b.total}", Styles.h1.copy(fontSize = 64.sp, lineHeight = 72.sp)); Doux(if (b.record && b.score > 0) "${b.unite}, meilleur résultat à ce jour" else b.unite)
-        Espace(20.dp); BoutonLarge("${if (reste) "Suite" else "Continuer"} : ${EXERCICES.getValue(suivant).nom}") { nav.remplacer("jeu-$suivant-tout") }
+        val nom = e.contenu.thematique(sujet)?.nom ?: e.contenu.themes.firstOrNull { it.id == sujet }?.nom
+        Espace(40.dp); Doux(listOfNotNull(g.nom, nom).joinToString(", ")); Espace(12.dp); Titre("${b.score} / ${b.total}", Styles.h1.copy(fontSize = 64.sp, lineHeight = 72.sp)); Doux(if (b.record && b.score > 0) "${b.unite}, meilleur résultat à ce jour" else b.unite)
+        Espace(20.dp)
+        if (e.contenu.thematique(sujet) != null) BoutonLarge("Retour à la thématique") { if (nav.pile.getOrNull(nav.pile.size - 2)?.route == "theme-$sujet") nav.retour() else nav.remplacer("theme-$sujet") }
+        else BoutonLarge("${if (reste) "Suite" else "Continuer"} : ${EXERCICES.getValue(suivant).nom}") { nav.remplacer("jeu-$suivant-tout") }
         Espace(10.dp); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Bouton("Refaire", Modifier.weight(1f)) { part = 0f; compte = "0"; numero++; bilan = null }; Bouton("Accueil", Modifier.weight(1f)) { nav.accueil() } }
         if (b.rates.isNotEmpty()) { Espace(28.dp); Titre("À revoir"); Espace(8.dp); for (f in b.rates) { Filet(); Column(Modifier.padding(vertical = 13.dp)) { Texte(reponse(f), Styles.rang.copy(fontSize = 20.sp)); Doux(f.s); if (f.x.isNotEmpty()) Texte(f.x) } } }
         Espace(36.dp)

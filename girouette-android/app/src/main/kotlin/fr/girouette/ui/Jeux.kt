@@ -308,7 +308,7 @@ private fun Barbule(r: Reponse?, bas: @Composable ColumnScope.() -> Unit, repond
 @Composable
 private fun Chronologie(p: Partie) {
     val c = LocalCouleurs.current
-    val pris = remember { val l = mutableListOf<Fiche>(); for (f in choisir(p.toutes.filter { it.an != null }, p.memoire, p.auj, 999)) { if (l.all { abs(it.an!! - f.an!!) > 12 }) l += f; if (l.size == 8) break }; l.toMutableStateList() }
+    val pris = remember { evenements(p.fiches, p.memoire, p.auj).toMutableStateList() }
     val poses = remember { mutableStateListOf(pris.removeAt(pris.lastIndex)) }; val total = remember { pris.size }; var bons by remember { mutableIntStateOf(0) }; var dernier by remember { mutableStateOf<Pair<Fiche, Boolean>?>(null) }
     val f = pris.firstOrNull(); val defile = rememberScrollState()
     LaunchedEffect(dernier) { defile.animateScrollTo(0) }
@@ -340,7 +340,7 @@ private fun Place(nom: String, clic: () -> Unit) {
 // --- Mot juste ---
 @Composable
 private fun MotJuste(p: Partie) {
-    val l = remember { choisir(p.toutes.filter(::composable), p.memoire, p.auj, 6) }; var i by remember { mutableIntStateOf(0) }; var bons by remember { mutableIntStateOf(0) }; val c = LocalCouleurs.current
+    val l = remember { choisir(p.fiches.filter(::composable), p.memoire, p.auj, 6) }; var i by remember { mutableIntStateOf(0) }; var bons by remember { mutableIntStateOf(0) }; val c = LocalCouleurs.current
     key(i) {
         val f = l[i]; val t = remember { mot(f) }; var montre by remember { mutableIntStateOf(1) }; var essais by remember { mutableIntStateOf(0) }; var fini by remember { mutableStateOf<Boolean?>(null) }; var saisi by remember { mutableStateOf("") }; var avis by remember { mutableStateOf("") }
         val lettres = t.mot.count { it.isLetterOrDigit() }; val dernier = i == l.lastIndex; val focus = remember { FocusRequester() }

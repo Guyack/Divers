@@ -20,7 +20,13 @@ L'APK est dans `app/build/outputs/apk/release/`. Il est signé avec la clé déc
 
 ## Contenus
 
-Les textes viennent de la version web. Après les avoir modifiés là-bas :
+Chacun des trois cours est découpé en thématiques : neuf pour le vent, six pour les époques, six pour l'anglais. Chaque dossier et chaque fiche en a une, et une seule.
+
+- `outils/thematiques.mjs` : le découpage et le classement. L'export s'arrête si un élément est oublié ou classé deux fois.
+- `outils/fiches.mjs` : 45 fiches propres à l'app, absentes de la version web.
+- Tous les autres textes viennent de `../girouette/src`.
+
+Après une modification :
 
 ```bash
 node outils/exporter.mjs

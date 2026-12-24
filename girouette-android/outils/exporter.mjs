@@ -1,23 +1,29 @@
-// Recopie les contenus de la version web (../girouette/src) dans l'app, et calcule des valeurs de
+// Réunit les contenus de la version web (../girouette/src) et ceux de l'app (fiches.mjs), les range par thématique, et calcule des valeurs de
 // référence qui servent aux tests : les deux versions doivent donner les mêmes nombres.
 // Usage : node outils/exporter.mjs
 import { writeFileSync } from 'node:fs';
-import { THEMES, BEAUFORT, FICHES } from '../../girouette/src/contenu.js';
-import { NIVEAUX, DOSSIERS, QUESTIONS, CAS } from '../../girouette/src/dossiers.js';
-import { NIVEAUX_AUTRES, DOSSIERS_AUTRES, QUESTIONS_AUTRES } from '../../girouette/src/dossiers-autres.js';
+import { THEMES, BEAUFORT, FICHES as FICHES_WEB } from '../../girouette/src/contenu.js';
+import { DOSSIERS, QUESTIONS, CAS } from '../../girouette/src/dossiers.js';
+import { DOSSIERS_AUTRES, QUESTIONS_AUTRES } from '../../girouette/src/dossiers-autres.js';
 import { CALCULS, tirer } from '../../girouette/src/calculs.js';
+import { THEMATIQUES, classer } from './thematiques.mjs';
+import { FICHES_APP } from './fiches.mjs';
 import * as P from '../../girouette/src/modeles.js';
 import * as M from '../../girouette/src/moteur.js';
 
 const ici = (f) => new URL('../app/src/' + f, import.meta.url);
 const bloc = ([t, a, b]) => t === 'l' ? { t, lignes: a.map((x) => [x]) } : t === 'tab' ? { t, tetes: a, lignes: b } : t === 'eq' ? { t, texte: a, legende: b }
   : t === 'fig' ? { t, legende: b, ...(Array.isArray(a) ? { nom: a[0], debut: a[1], fin: a[2], periodes: a[3].map(([nom, debut, fin]) => ({ nom, debut, fin })) } : { nom: a }) } : { t, texte: a };
+const FICHES = [...FICHES_WEB, ...FICHES_APP];
+const dossiers = [...DOSSIERS, ...DOSSIERS_AUTRES], tqDossier = classer('dossiers', dossiers.map((d) => d.id)), tqFiche = classer('fiches', FICHES.map((f) => f.id));
+for (const f of FICHES) if (THEMATIQUES.find((t) => t.id === tqFiche[f.id]).cours !== f.th) throw new Error(`${f.id} : thématique d'un autre cours`);
+const rang = (d) => THEMATIQUES.findIndex((t) => t.id === tqDossier[d.id]);
 const contenu = {
   themes: Object.entries(THEMES).map(([id, t]) => ({ id, ...t })),
   beaufort: BEAUFORT.map(([nom, vitesse, noeuds, vagues, terre, mer]) => ({ nom, vitesse, noeuds, vagues, terre, mer })),
-  fiches: FICHES,
-  niveaux: [...NIVEAUX, ...NIVEAUX_AUTRES].map(([id, nom, but, cours]) => ({ id, nom, but, cours })),
-  dossiers: [...DOSSIERS, ...DOSSIERS_AUTRES].map((d) => ({ ...d, corps: d.corps.map(bloc), sources: d.sources.map((s) => (Array.isArray(s) ? { texte: s[0], url: s[1] } : { texte: s })) })),
+  fiches: FICHES.map((f) => ({ ...f, tq: tqFiche[f.id] })),
+  thematiques: THEMATIQUES.map(({ id, cours, nom, but }) => ({ id, cours, nom, but })),
+  dossiers: dossiers.sort((a, b) => rang(a) - rang(b)).map(({ niveau, ...d }) => ({ ...d, tq: tqDossier[d.id], corps: d.corps.map(bloc), sources: d.sources.map((s) => (Array.isArray(s) ? { texte: s[0], url: s[1] } : { texte: s })) })),
   questions: [...QUESTIONS, ...QUESTIONS_AUTRES],
   cas: CAS.map((c) => ({ ...c, etapes: c.etapes.map((e) => ({ q: e.q, options: e.options.map(([texte, juste, note]) => ({ texte, juste: !!juste, note })) })) })),
 };
@@ -41,4 +47,4 @@ m.analyser = P.analyser(9, 2, 13, 1); m.regression = Object.values(P.regression(
 ref.programmes = [20000, 20446, 20811].map((j) => ({ jour: j, jeux: M.programme(j) }));
 ref.cartes = [3, 77, 1234].map((g) => { const k = P.hasard(g), c = M.creerCarte(k, g === 77), p = M.pointAutour(c, 'bas', k), t = M.troisPoints(c, k); return { graine: g, sud: g === 77, valeurs: [M.pressionEn(c, 0.3, 0.6), M.ventEn(c, 0.4, 0.4), M.forceEn(c, 0.6, 0.5), p.x, p.y, p.net, ...t.pts.flatMap((q) => [q.x, q.y]), t.bon, M.isobare(c, 1005).length] }; });
 writeFileSync(ici('test/resources/reference.json'), JSON.stringify(ref));
-console.log(`${contenu.fiches.length} fiches, ${contenu.dossiers.length} dossiers, ${contenu.questions.length} questions, ${contenu.cas.length} cas ; ${ref.calculs.length} calculs de référence`);
+console.log(`${contenu.thematiques.length} thématiques, ${contenu.fiches.length} fiches, ${contenu.dossiers.length} dossiers, ${contenu.questions.length} questions, ${contenu.cas.length} cas ; ${ref.calculs.length} calculs de référence`);

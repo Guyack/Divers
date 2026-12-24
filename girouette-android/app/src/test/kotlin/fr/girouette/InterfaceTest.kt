@@ -158,12 +158,12 @@ class JeuxTest : Ecran() {
 class AccueilTest : Ecran() {
     @Test fun `accueil, cours, retour et fiches`() {
         ouvrir("accueil"); image("accueil"); assertTrue(e.debut); toucher("Progression"); image("accueil-bas")
-        toucher("Correspondances"); image("sujets"); toucher("Annuler")
+        toucher("Correspondances"); image("sujets"); toucher("Le signal lidar"); assertTrue(existe("Quitter")); toucher("Quitter"); toucher("←  Retour")
         toucher("Cours"); image("cours-vent"); toucher("Époques"); image("cours-epoques"); toucher("Anglais"); image("cours-anglais")
         r.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; r.waitForIdle(); assertTrue(existe("Tous les exercices"))
         toucher("Fiches"); image("fiches"); r.onNode(hasSetTextAction()).performTextInput("cisaillement"); r.waitForIdle(); image("fiches-recherche")
-        toucher("Ajouter"); image("fiche-nouvelle"); toucher("Plusieurs d’un coup"); r.onNode(hasSetTextAction()).performTextInput("to linger = s’attarder\nto soar = monter en flèche"); image("fiche-lot"); toucher("Enregistrer")
-        assertEquals(2, e.depot.fiches.size); image("fiches-avis")
+        toucher("Ajouter"); image("fiche-nouvelle"); toucher("Anglais"); toucher("Aucune en particulier"); image("fiche-thematique"); toucher("Verbes à particule"); toucher("Plusieurs d’un coup"); r.onNode(hasSetTextAction()).performTextInput("to linger = s’attarder\nto soar = monter en flèche"); image("fiche-lot"); toucher("Enregistrer")
+        assertEquals(2, e.depot.fiches.size); assertTrue(e.depot.fiches.all { it.tq == "particules" }); image("fiches-avis")
     }
     @Test fun `modifier, supprimer, annuler`() {
         e.depot.mettre(Fiche("", "epoques", "", "Chute d'essai", an = 1492)); ouvrir("fiches"); toucher("Chute d'essai"); toucher("Modifier")
@@ -173,6 +173,29 @@ class AccueilTest : Ecran() {
     @Test fun `transfert des progres`() {
         e.depot.noter("v-coriolis", true); ouvrir("transfert"); image("transfert"); toucher("Copier mes progrès"); toucher("Coller et ajouter")
         assertTrue(existe("Progrès ajoutés.")); assertEquals(1, e.depot.progres.mem.size)
+    }
+}
+
+class ThematiqueTest : Ecran() {
+    /** Chaque thématique s'ouvre depuis la précédente. */
+    @Test fun `toutes les thematiques`() {
+        for ((i, c) in COURS.withIndex()) {
+            val l = contenu.thematiquesDe(c.first); if (i == 0) ouvrir("cours-${c.first}") else { toucher("Cours"); toucher(c.second) }
+            toucher(l[0].nom)
+            l.forEachIndexed { k, t -> assertTrue(t.nom, existe(t.but)); image("theme-${t.id}"); if (k < l.lastIndex) toucher("Thématique suivante : ${l[k + 1].nom}") }
+        }
+    }
+    @Test fun `parcours d'une thematique`() {
+        ouvrir("cours-epoques"); toucher(contenu.thematique("vingtieme")!!.nom); toucher("Chronologie")
+        repeat(7) { toucher("Après") }; toucher("Voir le bilan"); attendre("Retour à la thématique"); image("theme-bilan"); toucher("Retour à la thématique"); assertTrue(existe(contenu.thematique("vingtieme")!!.but))
+        assertTrue(e.depot.progres.mem.keys.all { e.fiche(it)!!.tq == "vingtieme" })
+        toucher("Fiches"); r.waitForIdle()
+    }
+    @Test fun `revision, calculs et fiches d'une thematique`() {
+        val hier = jour() - 1; e.depot.importer("""{"progres":{"mem":{"v-m-cnr":{"n":1,"du":$hier,"maj":1},"n-pax":{"n":1,"du":$hier,"maj":1}}},"fiches":[]}""")
+        ouvrir("theme-signal"); toucher("Réviser : 1 question"); image("theme-revision"); assertTrue(existe("1 sur 1")); toucher("CNR"); toucher("Terminer"); toucher("Retour à la thématique")
+        assertTrue(existe("Lire : ${contenu.dossiersDuTheme("signal")[0].titre}")); toucher("Série de calculs"); assertTrue(existe("1 sur 3")); toucher("←  Retour")
+        toucher(r.onNode(dit("Termes, dates et explications de la thématique"))); image("theme-fiches"); assertTrue(existe("CNR") && !existe("Pax Romana"))
     }
 }
 
