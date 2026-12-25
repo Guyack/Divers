@@ -112,7 +112,7 @@ export function monterEditeur(hote) {
     prises = lister();
     choix = prises.find((o) => o.id === choix?.id) ?? null;
     const zones = new Set(demis().map((d) => d.zone)), deux = zones.has('corsage');
-    $('pieces-ed').innerHTML = demis().map((d) => `<button type="button" data-piece="${cle(d)}" aria-pressed="${cle(d) === piece}">${{ manche: 'Manche', col: 'Col', pied: 'Col', revers: 'Revers' }[d.zone] ?? (deux ? `${d.zone === 'corsage' ? 'Haut' : 'Bas'} ${d.dos ? 'dos' : 'devant'}` : d.dos ? 'Dos' : 'Devant')}</button>`).join('');
+    $('pieces-ed').innerHTML = demis().map((d) => `<button type="button" data-piece="${cle(d)}" aria-pressed="${cle(d) === piece}">${{ manche: 'Manche', col: hote.patron().params.col === 'capuche' ? 'Capuche' : 'Col', pied: 'Col', revers: 'Revers' }[d.zone] ?? (deux ? `${d.zone === 'corsage' ? 'Haut' : 'Bas'} ${d.dos ? 'dos' : 'devant'}` : d.dos ? 'Dos' : 'Devant')}</button>`).join('');
     $('outils-ed').innerHTML = Object.entries(OUTILS).map(([k, n]) => `<button type="button" data-outil-ed="${k}" aria-pressed="${k === outil}"${outils(q).includes(k) ? '' : ' disabled'}>${n}</button>`).join('');
     const pas = 10 * cadre.k, l = table.clientWidth, h = table.clientHeight, S = (c, d, x = '') => `<path class="${c}" d="${d}" ${x}/>`, modifie = libre().points.length || libre().pinces.length;
     const quad = [];

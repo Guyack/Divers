@@ -1,18 +1,18 @@
 // Édition libre : points déplacés, pinces pivotées et découpes, notés comme des écarts au tracé.
 // Une mesure changée retrace donc le vêtement et garde ce qu'on y a dessiné.
 import { aire, appliquer, boite, dist, lerp, longueur, pivot, pointA, unitaire } from './geom.js';
-import { chapeau, contourCoupe, enBas, fmt, manteau } from './jupe.js';
+import { chapeau, contourCoupe, enBas, fmt, maille, manteau } from './jupe.js';
 import { zonesDe } from './pincer.js';
 
 const BORDS = {
   corsage: ['encolure', 'epaule', 'emmanchure', 'cote', 'taille'], long: ['encolure', 'epaule', 'emmanchure', 'cote', 'ourlet'],
   jupe: ['taille', 'cote', 'ourlet'], jambe: ['taille', 'cote', 'ourlet', 'entrejambe', 'fourche'],
   // Pièces rapportées. Leurs bords cousus à l'encolure sont verrouillés : ils n'apparaissent pas ici.
-  manche: ['teteDos', 'teteDevant', 'dessous', 'ourlet', 'dessousDos'], col: ['exterieur', 'dehors', 'pointe', 'tour', 'bout'], pied: ['haut'], revers: ['bord', 'cran'],
+  manche: ['teteDos', 'teteDevant', 'dessous', 'ourlet', 'dessousDos'], col: ['exterieur', 'dehors', 'pointe', 'tour', 'bout', 'fond', 'visage'], pied: ['haut'], revers: ['bord', 'cran'],
 };
 const FORMES = ['manche', 'col', 'pied', 'revers'];
 export const estForme = (zone) => FORMES.includes(zone);
-const REPERES = ['milieu', 'taille', 'hanche', 'genou', 'devant', 'epaule'];
+const REPERES = ['milieu', 'taille', 'hanche', 'genou', 'devant', 'epaule', 'dos'];
 export const MAX_POINTS = 60, MAX_DECOUPES = 6, ECART = 40;
 const fixe = (nom) => nom === 'milieu' || nom === 'fente';
 const de = (q, nom) => q.bords.find((b) => b.nom === nom);
@@ -62,10 +62,10 @@ const COINS = {
 };
 const NOMS = {
   manche: { teteDos: ['Dessous de bras, dos', 'Tête, dos'], teteDevant: ['Haut de la tête', 'Tête, devant'], dessous: ['Dessous de bras, devant', 'Coude, devant'], ourlet: ['Bas, devant', 'Bas de manche'], dessousDos: ['Bas, dos', 'Coude, dos'] },
-  col: { exterieur: ['', 'Bord du col'], dehors: ['Milieu dos', 'Bord du col'], pointe: ['Pointe du col', 'Bord de la pointe'], tour: ['Milieu dos', 'Bord du col'], bout: ['Pointe du col', 'Bord de la pointe'] },
+  col: { exterieur: ['', 'Bord du col'], dehors: ['Milieu dos', 'Bord du col'], pointe: ['Pointe du col', 'Bord de la pointe'], tour: ['Milieu dos', 'Bord du col'], bout: ['Pointe du col', 'Bord de la pointe'], fond: ['Haut du visage', 'Dessus de la tête'], visage: ['', 'Bord du visage'] },
   pied: { haut: ['Milieu dos', 'Bord du col'] }, revers: { bord: ['', 'Bord du revers'], cran: ['Pointe du revers', 'Cran'] },
 };
-const BORD = { encolure: 'Encolure', epaule: 'Épaule', emmanchure: 'Emmanchure', cote: 'Côté', taille: 'Taille', ourlet: 'Ourlet', entrejambe: 'Entrejambe', fourche: 'Fourche', milieu: 'Milieu', teteDos: 'Tête dos', teteDevant: 'Tête devant', dessous: 'Dessous devant', dessousDos: 'Dessous dos', exterieur: 'Bord du col', dehors: 'Bord du col', tour: 'Bord du col', pointe: 'Pointe', bout: 'Pointe', haut: 'Bord du col', bord: 'Bord du revers', cran: 'Cran' };
+const BORD = { encolure: 'Encolure', epaule: 'Épaule', emmanchure: 'Emmanchure', cote: 'Côté', taille: 'Taille', ourlet: 'Ourlet', entrejambe: 'Entrejambe', fourche: 'Fourche', milieu: 'Milieu', teteDos: 'Tête dos', teteDevant: 'Tête devant', dessous: 'Dessous devant', dessousDos: 'Dessous dos', exterieur: 'Bord du col', dehors: 'Bord du col', tour: 'Bord du col', pointe: 'Pointe', bout: 'Pointe', haut: 'Bord du col', bord: 'Bord du revers', cran: 'Cran', fond: 'Arrière', visage: 'Bord du visage' };
 export const nomBord = (b) => BORD[b] ?? b;
 
 /** Points d'une demi-pièce qu'on peut tirer : coins, repères du tracé et points ajoutés. */
@@ -92,7 +92,7 @@ function pointsForme(q, points) {
     if (fixe(b.nom) || b.verrou) return;
     const avant = q.bords[(i + n - 1) % n], suite = q.bords[(i + 1) % n], [coin, courbe] = NOMS[q.zone][b.nom], dire = (k, t, nom, plus) => l.push({ zone: q.zone, dos: false, bord: b.nom, n: k, t, nom, p: lieuSur(b, t), ...plus });
     if (!avant.verrou) dire(0, 0, coin, { coin: true, axe: fixe(avant.nom) });
-    for (const [k, t] of b.reperes ?? []) dire(k, t, k === 'milieu' ? courbe : `${courbe}, ${{ devant: 'devant', epaule: 'épaule' }[k]}`, { courbe: true });
+    for (const [k, t] of b.reperes ?? []) dire(k, t, k === 'milieu' ? courbe : `${courbe}, ${{ devant: 'devant', epaule: 'épaule', dos: 'arrière' }[k]}`, { courbe: true });
     for (const o of points) if (o.zone === q.zone && o.bord === b.nom && typeof o.n === 'number' && o.n > 0 && o.n < 1) dire(o.n, o.n, `${BORD[b.nom]}, point ajouté`, { ajoute: true });
     if (fixe(suite.nom)) dire(1, 1, 'Milieu dos', { coin: true, axe: true });
   });
@@ -176,7 +176,7 @@ export const pincesDe = (q) => q.bords.flatMap((b) => (b.pinces ?? []).flatMap((
 export function bordsPince(q, p) {
   if (q.zone === 'jupe' || q.zone === 'jambe') return ['taille'];
   if (manteau(p)) return ['emmanchure', 'cote'];
-  return [...(p.col === 'sans' && p.vetement !== 'tshirt' ? ['encolure'] : []), 'epaule', 'emmanchure', 'cote', ...(q.zone === 'corsage' ? ['taille'] : [])];
+  return [...(p.col === 'sans' && !maille(p) ? ['encolure'] : []), 'epaule', 'emmanchure', 'cote', ...(q.zone === 'corsage' ? ['taille'] : [])];
 }
 
 /**
@@ -219,7 +219,7 @@ export const contourDe = (q) => q.bords.flatMap((b) => b.segs.flatMap((s, i) => 
 /** Le contour est-il simple, du bon côté du milieu et à l'endroit ? */
 function sain(q) {
   const c = contourDe(q), n = c.length, o = (a, b, d) => (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
-  if (!c.flat().every(Number.isFinite) || aire(c) < (estForme(q.zone) ? 12 : 60) || (!['jambe', 'manche', 'revers'].includes(q.zone) && c.some((v) => v[0] < -0.02))) return false;
+  if (!c.flat().every(Number.isFinite) || aire(c) < (estForme(q.zone) ? 12 : 60) || (!['jambe', 'manche', 'revers'].includes(q.zone) && q.bords.some((b) => b.nom === 'milieu') && c.some((v) => v[0] < -0.02))) return false;
   for (let i = 0; i < n; i++) {
     const a = c[i], b = c[(i + 1) % n], x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
     for (let j = i + 2; j < n; j++) {

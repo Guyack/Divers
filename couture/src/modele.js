@@ -1,18 +1,18 @@
 // Un vêtement complet : on trace le haut et le bas, puis on ajoute les détails choisis.
 import { longueur } from './geom.js';
-import { PATTE, colDebout, jambes, manteau, nettoyer, sansTaille, tracerBas } from './jupe.js';
+import { bordCote, colDebout, jambes, maille, manteau, nettoyer, PATTE, sansTaille, tracerBas } from './jupe.js';
 import { actives, corriger, nettoyerRetouches } from './retouches.js';
 import { appliquerPincements, nettoyerPincements } from './pincer.js';
 import { accorderTaille, appliquerDecoupes, nettoyerLibre, vide } from './libre.js';
 import { tracerPantalon } from './pantalon.js';
 import { tracerCorsage, tracerLong } from './corsage.js';
 import { ajoutsManteau, boutonsManteau, pansManteau, pocheRabat, tracerColTailleur } from './manteau.js';
-import { faire, placerBoutons, quartVolant, tracerBande, tracerCol, tracerColDebout, tracerManche, tracerPatte, tracerPoches, tracerVolant } from './details.js';
+import { faire, placerBoutons, quartVolant, tracerBande, tracerBordCote, tracerCapuche, tracerCol, tracerColDebout, tracerKangourou, tracerManche, tracerPatte, tracerPoches, tracerVolant } from './details.js';
 
 /** Parties qu'on peut couper dans une autre couleur, et les pièces qu'elles regroupent. */
 export const PARTIES = {
-  col: ['Col', 'col', 'pied', 'bande'], manche: ['Manches', 'manche'], poignet: ['Poignets', 'poignet', 'bracelet'], patte: ['Patte de boutonnage', 'patte'],
-  revers: ['Revers', 'revers'], poche: ['Poches', 'poche', 'rabat'], ceinture: ['Ceinture', 'ceinture'], volant: ['Volant', 'volant'], bas: ['Bas', 'devant', 'dos'],
+  col: ['Col', 'col', 'pied', 'bande', 'capuche'], manche: ['Manches', 'manche'], poignet: ['Poignets', 'poignet', 'bracelet'], patte: ['Patte de boutonnage', 'patte'],
+  revers: ['Revers', 'revers'], poche: ['Poches', 'poche', 'rabat'], ceinture: ['Ceinture', 'ceinture'], bordcote: ['Bord-côte', 'bordcote'], volant: ['Volant', 'volant'], bas: ['Bas', 'devant', 'dos'],
 };
 /** Partie d'une pièce ; le bas ne se détache que s'il est coupé séparément du haut. */
 export function partieDe(patron, id) {
@@ -46,17 +46,18 @@ export function tracer(reglages) {
   const mesures = { ...nettoyer(reglages), retouches: nettoyerRetouches(reglages?.retouches) }, p = corriger(mesures), laize = Number(reglages?.laize) || 140;
   const libre = (p.libre = nettoyerLibre(reglages?.libre, p.vetement));
   // Le volant fait partie de la longueur demandée.
-  const b = base({ ...p, longueur: p.longueur - p.volant }), { haut, bas } = b;
+  const b = base({ ...p, longueur: p.longueur - p.volant - bordCote(p) }), { haut, bas } = b;
   const pincements = nettoyerPincements(reglages?.pincements, p.vetement), pinces = appliquerPincements(b, p, pincements);
   let plats = []; // col posé à plat
   const ajouts = [], boutons = [], traits = [], pieces = [...b.pieces, ...(b.details ?? [])], zone = bas.devant.zone;
-  const r = { params: p, mesures, retouches: actives(mesures), lBas: p.longueur - p.volant, demis: b.demis, pieces, ceinture: !haut, biais: b.biais, chiffres: b.chiffres, ajouts, boutons, traits, pincements: pinces, principales: b.pieces.filter((q) => q.id !== 'ceinture') };
+  const r = { params: p, mesures, retouches: actives(mesures), lBas: p.longueur - p.volant - bordCote(p), demis: b.demis, pieces, ceinture: !haut, biais: b.biais, chiffres: b.chiffres, ajouts, boutons, traits, pincements: pinces, principales: b.pieces.filter((q) => q.id !== 'ceinture') };
 
   if (haut && p.manche !== 'sans') { r.manche = tracerManche(p, haut.devant, haut.dos); pieces.push(...r.manche.pieces); }
   if (p.col === 'tailleur') { r.col = tracerColTailleur(p, haut.devant, haut.dos, faire); pieces.push(...r.col.pieces); }
   else if (haut && colDebout(p)) { r.col = tracerColDebout(p, haut.devant, haut.dos); pieces.push(...r.col.pieces); }
-  else if (haut && (p.col !== 'sans' || p.vetement === 'tshirt')) {
-    const c = p.vetement === 'tshirt' ? tracerBande(p, haut.devant, haut.dos) : tracerCol(p, haut.devant, haut.dos);
+  else if (p.col === 'capuche') { r.col = tracerCapuche(p, haut.devant, haut.dos); pieces.push(...r.col.pieces); }
+  else if (haut && (p.col !== 'sans' || maille(p))) {
+    const c = maille(p) ? tracerBande(p, haut.devant, haut.dos) : tracerCol(p, haut.devant, haut.dos);
     pieces.push(c.piece);
     plats = c.formes ?? []; for (const a of c.ajouts) ajouts.push({ zone: haut.devant.zone, id: 'col', ...a });
   }
@@ -71,7 +72,7 @@ export function tracer(reglages) {
     pieces.push(...c.pieces); (p.doublure ? r.doublures : pieces).push(c.sac);
     ajouts.push({ zone, ...c.ajout });
   } else if (p.poches !== 'sans') {
-    const c = tracerPoches(p, haut?.devant);
+    const c = p.poches === 'kangourou' ? tracerKangourou(p, haut.devant) : tracerPoches(p, haut?.devant);
     pieces.push(c.piece);
     if (c.ajout) ajouts.push({ zone, ...c.ajout });
   }
@@ -94,6 +95,7 @@ export function tracer(reglages) {
     b.demis.push(...[bas.devant, bas.dos].map((q) => quartVolant(q.ourlet, p.ampleurVolant, p.volant, q.dos)));
     b.chiffres.tourBas = r.volant.tour;
   }
+  if (bordCote(p)) { r.bordcote = tracerBordCote(p, b.chiffres.tourBas); pieces.push(r.bordcote.piece); }
   r.doublures ??= [];
   r.libre = libre;
   // Tout ce qui se dessine à la main : le corps, puis la manche, le col et le revers.

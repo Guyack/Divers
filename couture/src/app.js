@@ -1,4 +1,4 @@
-import { BORNES, CHOIX, DEFAUT, GENRES, POSSIBLE, TISSU_CONSEILLE, UTILE, VETEMENTS, colLibre, court, depart, enBas, fmt, jambes, manteau, mesuresStandard, nettoyer, permis, sansTaille } from './jupe.js';
+import { BORNES, CHOIX, DEFAUT, GENRES, POSSIBLE, TISSU_CONSEILLE, UTILE, VETEMENTS, colLibre, court, depart, enBas, fmt, jambes, maille as enMaille, manteau, mesuresStandard, nettoyer, permis, sansTaille } from './jupe.js';
 import { PARTIES, partiesPossibles, tracer } from './modele.js';
 import { creerCorps } from './corps.js';
 import { mailler, raffiner, reprendre, toucher } from './maillage.js';
@@ -14,7 +14,7 @@ import { monterEditeur } from './editeur.js';
 import { nettoyerLibre, vide } from './libre.js';
 import { monterOutils } from './page-outils.js';
 import { monterCarnet } from './page-carnet.js';
-import { STYLES } from './manteau.js';
+import { stylesDe } from './manteau.js';
 import { $, confirmer, enregistrer, esc } from './ecran.js';
 import { changerSorte, mesurerPhoto, oublierPhoto, photo, prendrePhoto, retrouverPhoto } from './photo.js';
 import { RETOUCHES, ZONES, actives, croquis, nettoyerRetouches } from './retouches.js';
@@ -28,7 +28,7 @@ const FORMES = { Droite: lisse(0, 20), Trapèze: lisse(12), Évasée: lisse(34),
 /** Conditions d'affichage des réglages, en plus de celles du tracé. */
 const SI = {
   ...POSSIBLE, ...UTILE, haut: (p) => !enBas(p.vetement), ceinture: (p) => enBas(p.vetement), jambes: (p) => jambes(p.vetement), manteau, encolure: (p) => p.col !== 'tailleur', jupes: (p) => !jambes(p.vetement),
-  colFerme: (p) => p.ouverture !== 'devant',
+  colFerme: (p) => p.ouverture !== 'devant' && !enMaille(p),
   imprime: (p) => !['uni', 'photo'].includes(p.motif), parties: () => partiesPossibles(patron).length > 0,
   longDevant: (p) => p.ouverture === 'devant' && !court(p.vetement),
 };
@@ -88,7 +88,6 @@ $('jambes').innerHTML = boutons(Object.fromEntries(Object.keys(JAMBES.pantalon).
 for (const e of document.querySelectorAll('[data-choix]')) e.innerHTML = Object.entries(CHOIX[e.dataset.choix]).map(([v, t]) => `<button type="button" data-cle="${e.dataset.choix}" data-valeur="${v}">${t}</button>`).join('');
 $('g-manche').innerHTML = MANCHE.map(curseur).join('');
 $('formes').innerHTML = boutons(Object.fromEntries(Object.keys(FORMES).map((f) => [f, f])), 'forme');
-$('styles').innerHTML = boutons(Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s[0]])), 'style');
 $('g-forme').innerHTML = CURSEURS.map(curseur).join('');
 $('g-encolure').innerHTML = HAUT.map(curseur).join('');
 $('g-mesures').innerHTML = MESURES.map(nombre).join('');
@@ -152,7 +151,7 @@ function afficher() {
   if (photo && document.activeElement !== $('photo-cm')) $('photo-cm').value = photo.cm;
   $('libre').value = etat[cible];
   $('n-couleur').textContent = Object.keys(COULEURS).find((n) => COULEURS[n] === etat[cible].toLowerCase())?.replace(/^/, '(').replace(/$/, ')') ?? '';
-  $('a-maille').hidden = etat.vetement !== 'tshirt' || TISSUS[etat.tissu].etire > 0;
+  $('a-maille').hidden = !enMaille(etat) || TISSUS[etat.tissu].etire > 0;
   echantillons();
   $('sens').checked = etat.sens; $('doublure').checked = etat.doublure;
   $('evasement').max = sansTaille(etat.vetement) ? 24 : BORNES.evasement[1]; $('evasement').value = etat.evasement;
@@ -160,7 +159,11 @@ function afficher() {
   const droit = sansTaille(etat.vetement);
   presser('[data-forme]', (b) => Object.entries(FORMES[b.dataset.forme]).every(([k, v]) => (k === 'fente' && (!POSSIBLE.fente(etat) || b.dataset.forme !== 'Droite')) || etat[k] === (k === 'evasement' && droit ? Math.min(v, 24) : v)));
   for (const b of document.querySelectorAll('[data-forme]')) b.hidden = droit && ['Demi-cercle', 'Froncée'].includes(b.dataset.forme);
-  if (manteau(etat)) presser('[data-style]', (b) => Object.entries(STYLES[b.dataset.style][1]).every(([k, v]) => etat[k] === v) && etat.longueur === STYLES[b.dataset.style][2]);
+  if (manteau(etat)) {
+    const styles = stylesDe(etat);
+    if ($('styles').dataset.de !== etat.vetement) { $('styles').dataset.de = etat.vetement; $('styles').innerHTML = boutons(Object.fromEntries(Object.entries(styles).map(([k, s]) => [k, s[0]])), 'style'); }
+    presser('[data-style]', (b) => Object.entries(styles[b.dataset.style][1]).every(([k, v]) => etat[k] === v) && etat.longueur === styles[b.dataset.style][2]);
+  }
   presser('[data-vetement]', (b) => b.dataset.vetement === etat.vetement);
   presser('[data-cle]', (b) => b.dataset.valeur === etat[b.dataset.cle]);
   for (const b of document.querySelectorAll('[data-cle]')) b.hidden = !permis(etat, b.dataset.cle, b.dataset.valeur);
@@ -394,7 +397,7 @@ form.addEventListener('click', (e) => {
   });
 });
 /** Un style de manteau règle d'un coup la coupe, le col et les poches ; la fente ne change que si le style le demande. */
-const enStyle = (k) => { const [, o, longueur] = STYLES[k]; return { formeEncolure: 'rond', decolleteDevant: 2, decolleteDos: 0, echancrure: 1, ...o, longueur }; };
+const enStyle = (k) => { const [, o, longueur] = stylesDe(etat)[k]; return { formeEncolure: 'rond', decolleteDevant: 2, decolleteDos: 0, echancrure: 1, ...o, longueur }; };
 /** Choisir une couleur pour le tissu lui-même quitte la photo. */
 const teindre = (c) => ({ [cible]: c, ...(cible === 'couleur' && etat.motif === 'photo' ? { motif: 'uni' } : {}) });
 const direPhoto = (gardee, texte = 'La photo est trop lourde pour être gardée : il faudra la reprendre à la prochaine visite.') => { $('msg-photo').hidden = gardee; $('msg-photo').textContent = gardee ? '' : texte; };
@@ -429,7 +432,7 @@ VUES.forEach((k, i) => {
 // Dessiner sur le patron, avec l'essayage à côté.
 editeur = monterEditeur({
   etat: () => etat, patron: () => patron, changer: (maj) => changer(maj), retenir, defaire, peutDefaire: () => pile.some(ici),
-  tourner: (dos, zone) => { vue?.cadrer(dos ? Math.PI : zone === 'manche' ? 0.6 : 0, ['col', 'pied', 'revers'].includes(zone) ? [(corps?.yEpaule ?? 38) - 6, 46] : undefined); reveil = true; },
+  tourner: (dos, zone) => { vue?.cadrer(dos ? Math.PI : zone === 'col' && etat.col === 'capuche' ? 2.5 : zone === 'manche' ? 0.6 : 0, ['col', 'pied', 'revers'].includes(zone) ? [(corps?.yEpaule ?? 38) - 6, 46] : undefined); reveil = true; },
   basculer(oui) {
     if (oui && ajuste) ajuster(false);
     if (oui && $('pieces').getAttribute('aria-pressed') === 'true') { $('pieces').setAttribute('aria-pressed', false); vue?.eclater(false); }

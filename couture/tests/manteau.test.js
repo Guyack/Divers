@@ -6,13 +6,13 @@ import { creerCorps } from '../src/corps.js';
 import { mailler, raffiner } from '../src/maillage.js';
 import { etapes, fournitures, metrageDoublure } from '../src/gamme.js';
 import { plansDeCoupe } from '../src/coupe.js';
-import { STYLES } from '../src/manteau.js';
+import { stylesDe } from '../src/manteau.js';
 import { verifier } from './cousu.js';
 
 const de = (genre, t, o = {}) => ({ genre, ...mesuresStandard(t, genre), ...depart('manteau', genre), ...o });
 
 test('manteau : tous les styles, toutes les tailles, se cousent', () => {
-  for (const genre in GENRES) for (const t of GENRES[genre].tailles) for (const [k, [, o, longueur]] of Object.entries(STYLES)) for (const doublure of [true, false]) verifier(tracer(de(genre, t, { ...o, longueur, doublure })), `${genre} ${t} ${k}`);
+  for (const genre in GENRES) for (const t of GENRES[genre].tailles) for (const [k, [, o, longueur]] of Object.entries(stylesDe({ vetement: 'manteau' }))) for (const doublure of [true, false]) verifier(tracer(de(genre, t, { ...o, longueur, doublure })), `${genre} ${t} ${k}`);
 });
 
 test('manteau : hauteur des revers, longueur et boutonnage aux limites', () => {

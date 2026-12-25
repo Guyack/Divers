@@ -1,6 +1,7 @@
 // Transforme les pièces du patron en un maillage de tissu « cousu » :
 // chaque pièce est triangulée à plat, puis les bords assemblés partagent les mêmes particules.
 import cdt2d from '../vendor/cdt2d.js';
+import { maille as enMaille, manteau } from './jupe.js';
 import { dist, lerp, longueur, pointA, reechantillonner } from './geom.js';
 
 function dedans(p, poly) {
@@ -370,6 +371,10 @@ export function mailler(patron, corps, pas = 2) {
     const { dos, devant } = patron.col.tailleur, cotes = [0, 1].map((s) => [...dos.map((f) => ({ ...f, pc: hauts[1][s] })), ...devant.slice(1).map((f) => ({ ...f, pc: hauts[0][s] }))]);
     const fils = [...cotes[0]].reverse().concat(cotes[1].slice(1)), colonnes = [fils[0], ...fils, fils.at(-1)]; // les bouts sont repliés
     tombant = { colonnes: colonnes.length, pieds: colonnes.map((f) => f.h), lies: colonnes.flatMap((f) => attacher(f.pc, Array.from({ length: RANGS_COL }, (_, j) => lerp(f.a, f.b, j / (RANGS_COL - 1))))) };
+  } else if (patron.col?.capuche) {
+    // Capuche rabattue : une surface qui part de l'encolure, du devant droit au devant gauche en passant par le dos.
+    const cotes = [0, 1].map((s) => { const d = hauts[1][s], a = hauts[0][s]; return [...d.bord.encolure.map((g) => d.base + g), ...[...a.bord.encolure].reverse().slice(1).map((g) => a.base + g)]; });
+    tombant = { capuche: patron.col.capuche, bord: [...cotes[0]].reverse().concat(cotes[1].slice(1)) };
   } else if (patron.col) {
     // Du milieu dos au milieu devant, en suivant l'encolure cousue.
     const { hauteurs: H, h: h0 } = patron.col, cols = [0, 1].map((s) => {
@@ -396,12 +401,23 @@ export function mailler(patron, corps, pas = 2) {
     for (let v = 0; v <= r.rangs; v++) souder(r.rang(v)[0], r.rang(v)[n - 1]);
   }
 
+  // Bord-côte du bas : quatre rubans cousus sur l'ourlet. Sur le buste, il s'étire jusqu'aux hanches.
+  if (patron.bordcote) {
+    const { h } = patron.bordcote, tour = Math.max(patron.bordcote.tour, p.hanches + 1.5), k = tour / patron.chiffres.tourBas;
+    const r = [0, 1].map((d) => [0, 1].map((s) => {
+      const q = hauts[d][s], loc = [...q.bord.ourlet].reverse(), abs = [0];
+      for (let i = 1; i < loc.length; i++) abs.push(abs.at(-1) + dist(q.pts[loc[i - 1]], q.pts[loc[i]]) * k);
+      return ruban('bordcote', q.dos, q.signe, loc.map((g) => q.base + g), abs, h, 3, ([x, y, z], v) => [x * (1 - 0.05 * v), y - h * v, z * (1 - 0.05 * v)], [0, -patron.lBas - 3]);
+    }));
+    for (let v = 0; v <= 3; v++) for (const s of [0, 1]) { souder(r[0][s].rang(v).at(-1), r[1][s].rang(v).at(-1)); souder(r[s][0].rang(v)[0], r[s][1].rang(v)[0]); }
+  }
+
   // Traits de couture à dessiner.
   const nommer = (l, nom) => Object.assign([...l], { nom });
   for (const q of pieces) {
-    if (['ceinture', 'pied', 'poignet'].includes(q.nom)) continue;
+    if (['ceinture', 'pied', 'poignet', 'bordcote'].includes(q.nom)) continue;
     for (const nom of ['cote', 'epaule', 'ourlet', 'encolure', 'emmanchure', 'taille', 'fente', 'dessous', 'entrejambe', 'fourche']) if (q.bord[nom]) q.lignes.push(nommer(q.bord[nom], nom));
-    if (q.dos && q.bord.milieu && q.nom !== 'volant' && (p.ouverture !== 'devant' || p.vetement === 'manteau') && p.vetement !== 'tshirt') q.lignes.push(nommer(q.bord.milieu, 'milieu'));
+    if (q.dos && q.bord.milieu && q.nom !== 'volant' && (p.ouverture !== 'devant' || manteau(p)) && !enMaille(p)) q.lignes.push(nommer(q.bord.milieu, 'milieu'));
     for (const d of q.pinces) q.lignes.push(nommer(d.gauche, 'pince'), nommer(d.droite, 'pince'));
   }
 
@@ -412,7 +428,7 @@ export function mailler(patron, corps, pas = 2) {
     // Le bord est découpé au pas du tissu : la pièce suit les plis, et aucun point intérieur ne tombe dessus.
     const net = a.contour.filter((q, i, t) => dist(q, t[(i + 1) % t.length]) > 0.05), fin = Math.min(pas, 1.5);
     const m = trianguler(net.flatMap((q, i) => { const s = net[(i + 1) % net.length], k = Math.ceil(dist(q, s) / fin); return Array.from({ length: k }, (_, j) => [q[0] + ((s[0] - q[0]) * j) / k, q[1] + ((s[1] - q[1]) * j) / k]); }), fin);
-    for (const pc of seuls(zones[a.zone][a.dos ? 1 : 0])) ajouts.push({ pc, id: a.id, plat: !!a.plat, fil: a.fil, fentes: a.fentes, bord: a.bord ?? [...a.contour, a.contour[0]], cote: a.cotes, niveaux: m.pts.map((q) => a.niveau?.(q) ?? 1), pts: m.pts, tris: m.tris, nb: m.pts.length, lies: attacher(pc, m.pts), contour: attacher(pc, reechantillonner([...a.contour, a.contour[0]], 90)) });
+    for (const pc of seuls(zones[a.zone][a.dos ? 1 : 0])) ajouts.push({ pc, id: a.id, plat: !!a.plat, fil: a.fil, piqures: a.piqures, fentes: a.fentes, bord: a.bord ?? [...a.contour, a.contour[0]], cote: a.cotes, niveaux: m.pts.map((q) => a.niveau?.(q) ?? 1), pts: m.pts, tris: m.tris, nb: m.pts.length, lies: attacher(pc, m.pts), contour: attacher(pc, reechantillonner([...a.contour, a.contour[0]], 90)) });
   }
   for (const b of patron.boutons) boutons.push(attacher(zones[b.zone][0][b.cote ?? 0], [b.p])[0]);
   const surpiqures = patron.traits.flatMap((t) => (t.seul ? zones[t.zone][0].slice(0, 1) : zones[t.zone][0]).map((pc) => attacher(pc, reechantillonner(t.pts, 40))));

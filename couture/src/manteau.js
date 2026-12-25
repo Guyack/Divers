@@ -2,21 +2,30 @@
 // Le devant est tracé comme les autres ; tout ce qui dépasse du milieu devant est ajouté ici, vers les x négatifs.
 import { aire, bezier, croiser, decaler, dist, lerp, longueur, pointA, reechantillonner, refleter, rogner, unitaire } from './geom.js';
 import { dessinerForme, releve } from './details.js';
-import { fmt } from './jupe.js';
+import { fmt, veste } from './jupe.js';
 
 /** Largeur qui dépasse du milieu devant, de chaque côté. */
 export const croisure = (p) => (p.boutonnage === 'croise' ? 8 : 3);
 /** Ce qu'un manteau ajoute au tracé pour passer sur d'autres vêtements. */
-export const parDessus = (p) => ({ ...p, epaule: p.epaule + 0.8, carrure: p.carrure + 2, encolure: p.encolure + 2, retouche: { ...p.retouche, emmanchure: (p.retouche?.emmanchure ?? 0) + 2 } });
+export const parDessus = (p) => { const k = veste(p) ? 0.5 : 1; return { ...p, epaule: p.epaule + 0.8 * k, carrure: p.carrure + 2 * k, encolure: p.encolure + 2 * k, retouche: { ...p.retouche, emmanchure: (p.retouche?.emmanchure ?? 0) + 2 * k } }; };
 const plus = (a, u, k) => [a[0] + u[0] * k, a[1] + u[1] * k];
 
-export const STYLES = {
+const STYLES = {
   classique: ['Droit', { boutonnage: 'droit', col: 'tailleur', evasement: 6, poches: 'rabat', cassure: 14 }, 62],
   caban: ['Caban', { boutonnage: 'croise', col: 'tailleur', evasement: 2, poches: 'couture', cassure: 12, fente: 0 }, 38],
   croise: ['Croisé long', { boutonnage: 'croise', col: 'tailleur', evasement: 8, poches: 'rabat', cassure: 8, fente: 30 }, 85],
   trapeze: ['Trapèze', { boutonnage: 'droit', col: 'claudine', evasement: 20, poches: 'plaquees', fente: 0 }, 50],
   officier: ['Col officier', { boutonnage: 'croise', col: 'officier', evasement: 6, poches: 'couture', fente: 0 }, 62],
+  capuche: ['À capuche', { boutonnage: 'droit', col: 'capuche', evasement: 4, poches: 'plaquees', fente: 0 }, 58],
 };
+const STYLES_VESTE = {
+  droite: ['Droite', { boutonnage: 'droit', col: 'tailleur', evasement: 4, poches: 'rabat', cassure: 4 }, 28],
+  croisee: ['Croisée', { boutonnage: 'croise', col: 'tailleur', evasement: 2, poches: 'rabat', cassure: 6 }, 28],
+  longue: ['Longue', { boutonnage: 'droit', col: 'tailleur', evasement: 4, poches: 'plaquees', cassure: 0 }, 42],
+  sanscol: ['Sans col', { boutonnage: 'droit', col: 'sans', evasement: 5, poches: 'plaquees' }, 26],
+  officier: ['Col officier', { boutonnage: 'droit', col: 'officier', evasement: 4, poches: 'rabat' }, 28],
+};
+export const stylesDe = (p) => (veste(p) ? STYLES_VESTE : STYLES);
 
 /**
  * Revers et ligne de cassure. H : encolure à l'épaule ; dE : direction de l'épaule.
@@ -71,7 +80,7 @@ export function ajoutsManteau(p, q) {
 }
 
 export function boutonsManteau(p, q) {
-  const pic = p.boutonnage === 'croise', y1 = q.revers ? q.revers.yb + 1 : q.yMilieu + 3, fin = Math.max(y1 + 9, Math.min(p.longueur - 14, pic ? 14 : 26)), n = Math.max(1, Math.round((fin - y1) / (pic ? 12 : 11)));
+  const pic = p.boutonnage === 'croise', y1 = q.revers ? q.revers.yb + 1 : q.yMilieu + 3, fin = Math.max(y1 + 9, Math.min(p.longueur - 14, veste(p) ? y1 + 10 : pic ? 14 : 26)), n = Math.max(1, Math.round((fin - y1) / (pic ? 12 : 11)));
   const x = croisure(p) - 2.2, dessous = p.genre === 'homme' ? 1 : 0;
   return Array.from({ length: n + 1 }, (_, i) => y1 + ((fin - y1) * i) / n).flatMap((y) => (pic ? [{ p: [x, y], cote: dessous, niveau: 1 }, { p: [x, y], cote: 1 - dessous, niveau: 0 }] : [{ p: [0, y], cote: dessous, niveau: 0.4 }]).map((b) => ({ zone: q.zone, ...b })));
 }

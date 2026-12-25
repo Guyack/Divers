@@ -1,5 +1,5 @@
 // Fournitures et ordre de montage du vêtement en cours.
-import { auPli, colDebout, court, fmt, jambes, manteau, sansPince, sansTaille } from './jupe.js';
+import { auPli, colDebout, court, fmt, jambes, manteau, sansPince, sansTaille, veste } from './jupe.js';
 import { FENTE_COU } from './corsage.js';
 import { planDeCoupe } from './coupe.js';
 import { PLACE_SAC } from './details.js';
@@ -25,11 +25,18 @@ export function fournitures(patron, plan, tissu, contraste = null) {
   if (contraste) l.push(`${fmt(contraste.metrage / 100, 2)} m du tissu contrasté en ${contraste.laize} cm de large`);
   if (p.doublure) { const d = metrageDoublure(patron); l.push(d ? `${fmt(d / 100, 2)} m de doublure en 140 cm de large` : 'Doublure : prévoir une grande largeur'); }
   if (manteau(p)) {
-    const n = patron.boutons.length;
-    l.push(p.boutonnage === 'croise' ? `${n} boutons de 25 mm, et un bouton plat de 18 mm pour l’intérieur` : `${n} boutons de 25 mm`,
-      'Entoilage thermocollant tissé : 1,5 m en 90 cm de large, pour les parementures, le col, le haut des devants et les ourlets',
-      'Une paire d’épaulettes fines et deux bandes de lainage de 4 × 25 cm pour soutenir les têtes de manche', 'Ruban de coton de 1 cm : 1,5 m, pour les épaules et la cassure des revers',
-      'Une bobine de fil assorti et du fil à boutonnière', `Aiguille ${m.aiguille}`, 'Toile à patron ou coton épais pour l’essai : essayez-la par-dessus un pull');
+    const n = patron.boutons.length, v = veste(p), mm = v ? 20 : 25;
+    l.push(p.boutonnage === 'croise' ? `${n} boutons de ${mm} mm, et un bouton plat de ${v ? 15 : 18} mm pour l’intérieur` : `${n} boutons de ${mm} mm`,
+      `Entoilage thermocollant tissé : ${v ? '1' : '1,5'} m en 90 cm de large, pour les parementures, ${['sans', 'capuche'].includes(p.col) ? '' : 'le col, '}le haut des devants et les ourlets`,
+      `Une paire d’épaulettes fines et deux bandes de ${v ? 'flanelle' : 'lainage'} de 4 × 25 cm pour soutenir les têtes de manche`, 'Ruban de coton de 1 cm : 1,5 m, pour les épaules et la cassure des revers',
+      'Une bobine de fil assorti et du fil à boutonnière', `Aiguille ${m.aiguille}`, 'Toile à patron ou coton épais pour l’essai : essayez-la par-dessus ' + (v ? 'une chemise' : 'un pull'));
+    return l;
+  }
+  if (p.vetement === 'sweat') {
+    const cm = Math.ceil(((patron.bordcote ? 14 : 0) + (p.manche === 'cotes' ? 14 : 0) + (p.col === 'capuche' ? 0 : 6)) / 5) * 5;
+    l.push(`Bord-côte : ${cm} cm en 140 cm de large, déjà compris dans le métrage si vous le coupez dans le même tissu`);
+    if (p.col === 'capuche') l.push('1,4 m de cordon et deux œillets, avec deux ronds d’entoilage pour les renforcer');
+    l.push('Ruban de coton de 1 cm : 50 cm, pour les épaules et l’encolure', 'Une bobine de fil assorti', 'Une aiguille jersey, et une aiguille double pour les surpiqûres', 'Un tissu de même élasticité pour l’essai');
     return l;
   }
   const petits = (colDebout(p) ? 1 : 0) + (p.manche === 'poignet' ? 2 : 0);
@@ -79,6 +86,7 @@ function etapesPinces(patron, tissu) {
 function etapesDe(patron, tissu) {
   if (jambes(patron.params.vetement)) return etapesPantalon(patron, tissu);
   if (patron.params.vetement === 'tshirt') return etapesTshirt(patron, tissu);
+  if (patron.params.vetement === 'sweat') return etapesSweat(patron, tissu);
   if (manteau(patron.params)) return etapesManteau(patron, tissu);
   const p = patron.params, m = MATIERES[tissu], jupe = patron.ceinture, long = sansTaille(p.vetement), devant = p.ouverture === 'devant', manches = p.manche !== 'sans';
   const bas = p.vetement === 'haut' ? 'basque' : 'jupe', mg = `${fmt(p.marge)} cm`;
@@ -166,10 +174,29 @@ function etapesTshirt(patron, tissu) {
   return e;
 }
 
+function etapesSweat(patron, tissu) {
+  const p = patron.params, capuche = p.col === 'capuche', e = [], dire = (t, d) => e.push([t, d]);
+  dire('Préparer', `Laver le tissu et le bord-côte avant de couper. Couper les pièces sans les étirer, reporter les crans.${TISSUS[tissu].etire ? '' : ' Attention : ce sweat s’enfile par la tête, il lui faut un tissu extensible comme le molleton.'} Toutes les coutures se font au point extensible ou à la surjeteuse.`);
+  if (p.poches === 'kangourou') dire('Poser la poche kangourou', 'Replier les deux ouvertures de 2 cm et les surpiquer, puis rentrer le haut et les petits côtés. Placer milieu sur milieu, le bas au ras du devant, surpiquer le haut et les petits côtés. Renforcer les angles des ouvertures.');
+  dire('Fermer les épaules', 'Avec un ruban de coton dans la couture pour qu’elle ne s’allonge pas.');
+  if (capuche) {
+    dire('Assembler la capuche', 'Renforcer deux ronds à 2 cm du bord du visage, à 3 cm du bas, et y poser les œillets. Piquer les deux moitiés endroit contre endroit par l’arrière. Replier 3 cm sur le bord du visage et surpiquer à 2,5 cm : c’est la coulisse.');
+    dire('Monter la capuche', 'Endroit contre endroit, la couture de la capuche sur le milieu dos, les crans aux épaules, les deux bords au milieu devant. Piquer, cacher la couture du dos sous le ruban de coton, passer le cordon.');
+  } else dire('Poser la bande d’encolure', 'Fermer la bande en rond, la plier en deux dans la longueur, envers contre envers. Marquer les quarts, les faire coïncider et piquer en étirant seulement la bande.');
+  if (p.manche !== 'sans') {
+    dire('Monter les manches à plat', 'Cran du haut sur l’épaule, un cran devant, deux crans dos. Piquer sans tirer.');
+    dire('Fermer côtés et dessous de bras', 'Une seule couture, du bas du corps au bas de la manche.');
+  } else dire('Fermer les côtés', 'Puis border les emmanchures d’une bande, comme une encolure.');
+  if (p.manche === 'cotes') dire('Poser les poignets', 'Fermer chaque poignet en rond, le plier en deux envers contre envers. Marquer les quarts du poignet et de la manche, piquer en étirant seulement le poignet.');
+  dire('Poser le bord-côte du bas', 'Fermer en rond, plier en deux envers contre envers. Couture sur un côté, quarts sur les milieux et l’autre côté, piquer en étirant seulement le bord-côte. Surpiquer à l’aiguille double pour coucher la marge.');
+  if (p.manche !== 'cotes' && p.manche !== 'sans') dire('Faire les ourlets de manche', 'Replier 2,5 cm et piquer à l’aiguille double ou au point extensible.');
+  return e;
+}
+
 function etapesManteau(patron, tissu) {
   const p = patron.params, mg = `${fmt(p.marge)} cm`, revers = p.col === 'tailleur', croise = p.boutonnage === 'croise', dessus = p.genre === 'homme' ? 'gauche' : 'droit', e = [], dire = (t, d) => e.push([t, d]);
-  dire('Préparer', `Passer le tissu à la vapeur avant de couper : un lainage rétrécit. Couper tout dans le même sens s’il a du poil. Reporter les crans, le milieu devant${revers ? ', la cassure des revers' : ''} et la place des boutons au fil de bâti.${MATIERES[tissu].surfiler ? ' Surfiler les bords.' : ''}`);
-  dire('Entoiler', `Coller l’entoilage sur les parementures${p.col === 'sans' ? '' : ', le col'}, le haut des devants, le haut du dos et les ourlets. ${revers ? 'Poser un ruban de coton juste derrière la cassure, en le tirant de 0,5 cm : le revers se rabattra tout seul.' : 'Poser un ruban de coton sur les épaules du dos pour qu’elles ne s’allongent pas.'}`);
+  dire('Préparer', `Passer le tissu à la vapeur avant de couper : une laine rétrécit. Couper tout dans le même sens s’il a du poil. Reporter les crans, le milieu devant${revers ? ', la cassure des revers' : ''} et la place des boutons au fil de bâti.${MATIERES[tissu].surfiler ? ' Surfiler les bords.' : ''}`);
+  dire('Entoiler', `Coller l’entoilage sur les parementures${['sans', 'capuche'].includes(p.col) ? '' : ', le col'}, le haut des devants, le haut du dos et les ourlets. ${revers ? 'Poser un ruban de coton juste derrière la cassure, en le tirant de 0,5 cm : le revers se rabattra tout seul.' : 'Poser un ruban de coton sur les épaules du dos pour qu’elles ne s’allongent pas.'}`);
   if (!sansPince(p)) dire('Coudre les pinces de poitrine', 'Piquer du bord vers la pointe et nouer les fils. Dans un tissu épais, fendre la pince jusqu’à 2 cm de la pointe et l’ouvrir au fer.');
   if (p.poches === 'plaquees') dire('Poser les poches plaquées', 'Doubler chaque poche, replier le haut de 3 cm, rentrer les bords au fer. Placer aux mesures notées sur la pièce, coudre à la main par-dessous ou surpiquer.');
   if (p.poches === 'rabat') dire('Monter les poches à rabat', 'Coudre les rabats deux par deux sur trois côtés, retourner, repasser. Piquer le passepoil à la place notée sur la pièce, fendre, retourner, glisser le rabat dans l’ouverture, puis assembler les sacs sur l’envers. À faire d’abord sur une chute.');
@@ -179,12 +206,13 @@ function etapesManteau(patron, tissu) {
   if (revers) dire('Monter le dessous de col', 'Le piquer sur l’encolure, milieu dos sur milieu dos, cran sur la couture d’épaule, jusqu’au point où le revers commence. Cranter l’encolure dans l’angle.');
   if (p.col === 'claudine') dire('Préparer le col', 'Assembler dessus et dessous sur le bord extérieur à 0,7 cm, cranter, retourner, repasser. Bâtir sur l’encolure, les deux moitiés se rejoignent au milieu devant.');
   if (colDebout(p)) dire('Préparer le col', `${p.col === 'chemise' ? 'Assembler les deux tombants, retourner, les prendre entre les deux pieds de col.' : 'Assembler les deux pieds de col par le haut et les bouts, cranter, retourner.'} Bâtir le pied extérieur sur l’encolure ; les bouts se rejoignent au milieu devant.`);
+  if (p.col === 'capuche') dire('Préparer la capuche', 'Assembler les deux moitiés du dessus par l’arrière, cranter la courbe, ouvrir au fer. Faire de même pour la doublure, puis les coudre ensemble sur le bord du visage et retourner. Bâtir sur l’encolure, couture sur le milieu dos, crans aux épaules ; les bords se rejoignent au milieu devant.');
   dire('Assembler les parementures', `Fermer les épaules des parementures devant et dos.${revers ? ' Piquer le dessus de col sur leur encolure, comme le dessous.' : ''}`);
-  dire(revers ? 'Coudre col, revers et bords devant' : 'Coudre la parementure', `${revers ? 'Endroit contre endroit, piquer le tour du col d’un cran à l’autre, puis chaque revers et bord devant du cran à l’ourlet. S’arrêter exactement au cran.' : 'Endroit contre endroit, piquer l’encolure et les bords devant, le col pris entre les deux.'} Dégarnir les marges en escalier, cranter, retourner et repasser${revers ? ' en roulant la couture vers l’envers : sous le revers en haut, à l’intérieur en bas' : ''}.`);
+  dire(revers ? 'Coudre col, revers et bords devant' : 'Coudre la parementure', `${revers ? 'Endroit contre endroit, piquer le tour du col d’un cran à l’autre, puis chaque revers et bord devant du cran à l’ourlet. S’arrêter exactement au cran.' : `Endroit contre endroit, piquer l’encolure et les bords devant, ${p.col === 'sans' ? 'd’un ourlet à l’autre' : p.col === 'capuche' ? 'la capuche prise entre les deux' : 'le col pris entre les deux'}.`} Dégarnir les marges en escalier, cranter, retourner et repasser${revers ? ' en roulant la couture vers l’envers : sous le revers en haut, à l’intérieur en bas' : ''}.`);
   dire('Fermer et monter les manches', 'Fermer le dessous de bras. Soutenir la tête avec deux fils de fronce, la réduire à la vapeur, sans pli. Cran du haut sur l’épaule, un cran devant, deux crans dos. Coudre ensuite la bande de lainage dans la marge de la tête, puis l’épaulette.');
   dire('Faire les ourlets', `Laisser pendre une nuit. Replier ${fmt(p.ourlet)} cm en bas et 4 cm aux manches, fixer à la main sur l’entoilage.`);
   if (p.doublure) {
-    dire('Assembler la doublure', `Mêmes coutures que le manteau${!sansPince(p) ? ', pinces comprises' : ''}. Plier 2 cm au milieu dos sur toute la hauteur et ne fixer ce pli qu’en haut : il laisse bouger les épaules. Laisser une ouverture de 25 cm dans une manche.`);
+    dire('Assembler la doublure', `Mêmes coutures que ${veste(p) ? 'la veste' : 'le manteau'}${!sansPince(p) ? ', pinces comprises' : ''}. Plier 2 cm au milieu dos sur toute la hauteur et ne fixer ce pli qu’en haut : il laisse bouger les épaules. Laisser une ouverture de 25 cm dans une manche.`);
     dire('Monter la doublure', 'La piquer sur le bord intérieur des parementures, endroit contre endroit, en s’arrêtant à 8 cm de l’ourlet. Fixer les marges d’emmanchure ensemble aux épaules et sous les bras. Glisser les manches, coudre les bas de manche et l’ourlet : la doublure s’arrête 2 cm plus haut. Retourner par la manche et refermer.');
   } else dire('Finir l’intérieur', 'Border d’un biais les marges et le bord des parementures, puis fixer les parementures aux épaules à la main.');
   dire('Boutonnières et boutons', croise ? `Boutonnières horizontales sur le devant ${dessus}, au bord. Coudre l’autre rang en décor, et un bouton plat à l’intérieur pour tenir le devant du dessous.` : `${patron.boutons.length} boutonnières horizontales sur le devant ${dessus}, partant 0,3 cm au-delà du milieu vers le bord. Coudre les boutons avec une tige de l’épaisseur du tissu.`);

@@ -1,7 +1,7 @@
 // Détails ajoutés au vêtement : manches, col, patte de boutonnage, poches et volant.
 import { bezier, courbeTangente, cranEmmanchure, decaler, lerp, longueur, pointA, rogner, unitaire } from './geom.js';
 import { modifier } from './libre.js';
-import { PATTE, auPli, contourCoupe, fmt, jambes, manteau } from './jupe.js';
+import { auPli, bordCote, contourCoupe, fmt, jambes, manteau, PATTE } from './jupe.js';
 
 const segments = (q, nom) => q.bords.find((b) => b.nom === nom).segs;
 const total = (segs) => segs.reduce((s, t) => s + longueur(t), 0);
@@ -33,7 +33,7 @@ function demiTete(l, h, dos) {
 
 /** Manche montée : la tête suit la longueur exacte des emmanchures, plus un léger embu. */
 export function tracerManche(p, devant, dos) {
-  const E = [devant, dos].map((q) => total(segments(q, 'emmanchure'))), ballon = p.manche === 'ballon', chemise = p.manche === 'poignet';
+  const E = [devant, dos].map((q) => total(segments(q, 'emmanchure'))), ballon = p.manche === 'ballon', chemise = p.manche === 'poignet', cotes = p.manche === 'cotes';
   const k = ballon ? 1.45 : 1.05, largeur = (h, i) => {
     let a = 2, b = 110;
     for (let n = 0; n < 40; n++) { const m = (a + b) / 2; if (longueur(demiTete(m, h, i === 1)) < E[i] * k) a = m; else b = m; }
@@ -42,10 +42,10 @@ export function tracerManche(p, devant, dos) {
   // La tête s'abaisse tant que la manche est trop étroite pour le bras.
   let h = (E[0] + E[1]) * 0.33 + (ballon ? 2 : 0), l, W, bas, L;
   for (;;) { l = [largeur(h, 0), largeur(h, 1)]; if (l[0] + l[1] >= p.bras + (manteau(p) ? 10 : 5) || h < 6) break; h -= 0.3; }
-  const hp = chemise ? 6 : ballon ? 3 : 0; // hauteur finie du poignet, comprise dans la longueur
+  const hp = chemise || cotes ? 6 : ballon ? 3 : 0; // hauteur finie du poignet, comprise dans la longueur
   L = Math.max(p.longueurManche - hp, h + 3); W = l[0] + l[1];
   const t = (L - h) / (60 - h);
-  bas = p.manche === 'cloche' ? W * (1.12 + 0.5 * t) : ballon ? W * 1.04 : chemise ? Math.min(W, Math.max((tourBras(p, L + hp) + 5) * 1.25, W * (1 - 0.42 * Math.min(1, t)))) : W + (Math.min(W, Math.max(p.poignet + (manteau(p) ? 14 : 8), tourBras(p, L) + 3)) - W) * Math.min(1, t * 1.05);
+  bas = p.manche === 'cloche' ? W * (1.12 + 0.5 * t) : ballon ? W * 1.04 : cotes ? Math.min(W, Math.max(tourBras(p, L + hp) + 7, W * (1 - 0.36 * Math.min(1, t)))) : chemise ? Math.min(W, Math.max((tourBras(p, L + hp) + 5) * 1.25, W * (1 - 0.42 * Math.min(1, t)))) : W + (Math.min(W, Math.max(p.poignet + (manteau(p) ? 14 : 8), tourBras(p, L) + 3)) - W) * Math.min(1, t * 1.05);
   const d = (W - bas) / 2, pente = Math.hypot(d, L - h), evase = d < 0 ? Math.min((-d / (L - h)) * (W - 2 * d) / 4, (L - h) * (1 - (L - h) / pente) + 1.5) : 0, yb = L - evase;
   const xa = l[0] - d, xr = -(l[1] - d), v = unitaire([0, 0], [1, (2 * evase) / Math.abs(xa)]);
   let tete = [demiTete(l[0], h, false), demiTete(l[1], h, true).map(([x, y]) => [-x, y]).reverse()];
@@ -58,7 +58,7 @@ export function tracerManche(p, devant, dos) {
     const de = (nom) => bords.find((b) => b.nom === nom).segs[0], o = de('ourlet'), a = de('dessous')[0], z = de('teteDos')[0];
     tete = [de('teteDevant'), de('teteDos')]; l = [a[0], -z[0]]; h = (a[1] + z[1]) / 2; W = l[0] + l[1]; bas = o[0][0] - o.at(-1)[0]; L = Math.max(...o.map((v) => v[1]));
   }
-  const poignet = ballon ? tourBras(p, L) + 3 : chemise ? tourBras(p, L + hp) + 5 : 0, crans = [{ p: [...tete[0][0]], d: [0, -1], l: Math.max(0.5, p.marge) }];
+  const poignet = ballon ? tourBras(p, L) + 3 : chemise ? tourBras(p, L + hp) + 5 : cotes ? tourBras(p, L + hp) + 1.5 : 0, crans = [{ p: [...tete[0][0]], d: [0, -1], l: Math.max(0.5, p.marge) }];
   // Mêmes crans que sur les emmanchures, à la même distance du dessous de bras.
   [devant, dos].forEach((q, i) => {
     const s = cranEmmanchure(segments(q, 'emmanchure')).reste * (longueur(tete[i]) / E[i]);
@@ -67,8 +67,9 @@ export function tracerManche(p, devant, dos) {
   });
   const plats = bords.map((b) => ({ nom: b.nom, pts: b.segs[0], marge: b.nom === 'ourlet' && !hp ? (manteau(p) ? 4 : 2.5) : p.marge, ourlet: b.nom === 'ourlet' && !hp }));
   const pieces = [faire({ id: 'manche', titre: 'Manche', consigne: 'Couper 2 fois, en miroir', bords: plats, crans, droitFil: [[0, h * 0.45], [0, L - 1.5]], texte: [1.2, h * 0.7],
-    notes: ballon ? [`Froncer la tête à ${fmt((E[0] + E[1]))} cm`, `Froncer le bas à ${fmt(poignet)} cm`] : chemise ? [`Froncer ou plisser le bas à ${fmt(poignet)} cm`, 'Fente de 10 cm au bas, côté dos'] : ['Un cran devant, deux crans dos', ...(longueur(tete[0]) + longueur(tete[1]) > (E[0] + E[1]) * 1.09 ? [`Froncer la tête à ${fmt(E[0] + E[1])} cm`] : [])] })];
+    notes: ballon ? [`Froncer la tête à ${fmt((E[0] + E[1]))} cm`, `Froncer le bas à ${fmt(poignet)} cm`] : chemise ? [`Froncer ou plisser le bas à ${fmt(poignet)} cm`, 'Fente de 10 cm au bas, côté dos'] : cotes ? [`Répartir le bas sur un poignet de ${fmt(poignet)} cm`, 'Un cran devant, deux crans dos'] : ['Un cran devant, deux crans dos', ...(longueur(tete[0]) + longueur(tete[1]) > (E[0] + E[1]) * 1.09 ? [`Froncer la tête à ${fmt(E[0] + E[1])} cm`] : [])] })];
   if (chemise) pieces.push(rectangle(2 * hp, poignet + 2, [p.marge, p.marge, p.marge, p.marge], { id: 'poignet', titre: 'Poignet', consigne: 'Couper 2 fois, entoiler', droitFil: [[1.4, 2], [1.4, poignet - 1]], pliure: [[hp, 0], [hp, poignet + 2]], texte: [hp + 3, poignet / 2 + 6], vertical: true }));
+  if (cotes) pieces.push(rectangle(2 * hp, poignet, [p.marge, p.marge, p.marge, p.marge], { id: 'poignet', titre: 'Poignet', consigne: 'Couper 2 fois', droitFil: [[1.4, 2], [1.4, poignet - 2]], pliure: [[hp, 0], [hp, poignet]], texte: [hp + 3, poignet / 2 + 5], vertical: true, notes: ['En bord-côte'] }));
   if (ballon) pieces.push(rectangle(6, poignet, [p.marge, p.marge, p.marge, p.marge], { id: 'bracelet', titre: 'Bracelet', consigne: 'Couper 2 fois', droitFil: [[1.2, 2], [1.2, poignet - 2]], pliure: [[3, 0], [3, poignet]], texte: [2.6, poignet / 2 + 5], vertical: true }));
   return { ...q, tourBas: tourBras(p, L), bords, h, L, l, W, bas, pieces, poignet, hp, emmanchure: E, tete: tete.map(longueur) };
 }
@@ -147,6 +148,41 @@ export function tracerBande(p, devant, dos) {
   return {
     ajouts: [{ dos: false, contour: ajout(devant) }, { dos: true, contour: ajout(dos) }],
     piece: rectangle(l, 2 * large, [p.marge, p.marge, p.marge, 0], { id: 'bande', titre: 'Bande d’encolure', consigne: 'Couper 1 fois au pli, dans la largeur', pli: [[0, 0.4], [0, 2 * large - 0.4]], pliure: [[0, large], [l, large]], droitFil: [[2, 0.6], [2, 3]], texte: [3, 1.4], petit: true }),
+  };
+}
+
+/** Bord-côte du bas : plus court que l'ourlet, il se pose en l'étirant. */
+export function tracerBordCote(p, tour) {
+  const h = bordCote(p), l = Math.min(tour, Math.max(tour * 0.86, p.hanches * 0.94));
+  return { tour: l, h, piece: rectangle(l / 2, 2 * h, [p.marge, p.marge, p.marge, 0], { id: 'bordcote', titre: 'Bord-côte du bas', consigne: 'Couper 1 fois au pli, dans la largeur', pli: [[0, 0.6], [0, 2 * h - 0.6]], pliure: [[0, h], [l / 2, h]], droitFil: [[2, 1], [2, h - 1]], texte: [4, 3], petit: true, notes: [`Fermé en rond : ${fmt(l)} cm, à étirer sur ${fmt(tour)} cm`] }) };
+}
+
+/**
+ * Capuche en deux moitiés. Le bas mesure la demi-encolure ; l'arrière monte, s'arrondit sur la tête et revient au bord du visage.
+ * En 3D, seules comptent la profondeur et la hauteur : elle est rabattue dans le dos.
+ */
+export function tracerCapuche(p, devant, dos) {
+  const n = total(segments(devant, 'encolure')) + total(segments(dos, 'encolure')), k = p.encolure - 38, H = 35 + 0.35 * k, epais = manteau(p);
+  let l = n;
+  const bas = () => bezier([0, 0], [l * 0.3, 1.6], [l * 0.65, 1.2], [l, -2.4], 24);
+  for (let i = 0; i < 8; i++) l += n - longueur(bas());
+  const large = Math.max(25.5 + 0.3 * k, l + 1.5), b = bas(), fond = [...bezier([0, -H], [large * 0.62, -H - 0.6], [large, -H * 0.86], [large, -H * 0.55], 24), ...bezier([large, -H * 0.55], [large, -H * 0.32], [l + 1.6, -9], [l, -2.4], 18).slice(1)];
+  const q = dessinerForme('col', [{ nom: 'fond', segs: [fond], reperes: [['milieu', 0.35], ['dos', 0.7]] }, { nom: 'encolure', segs: [[...b].reverse()], verrou: true }, { nom: 'visage', segs: [[[0, 0], [0, -H]]], reperes: [['milieu', 0.5]] }], p);
+  const bords = net(q).map((o) => ({ ...o, marge: o.nom === 'visage' ? 3 : p.marge, ourlet: o.nom === 'visage' })), pts = bords[0].pts, s = total(segments(dos, 'encolure')), r = [...b].reverse(), a = pointA(r, s);
+  return {
+    formes: [q], capuche: { profondeur: Math.max(...pts.map((v) => v[0])) - Math.min(...bords[2].pts.map((v) => v[0])), hauteur: -Math.min(...pts.map((v) => v[1])) },
+    pieces: [faire({ id: 'capuche', titre: 'Capuche', consigne: epais ? 'Couper 4 fois' : 'Couper 2 fois, en miroir', ...(epais ? { fois: 2 } : {}), sobre: false, etroit: true, bords, droitFil: [[5, -H * 0.72], [5, -4]], texte: [7, -H * 0.55], crans: [{ p: a, d: [0, 1], l: Math.max(0.5, p.marge) }],
+      notes: ['Cran : couture d’épaule', ...(epais ? ['Dessus et doublure'] : ['Bord du visage : coulisse de 2,5 cm pour le cordon'])] })],
+  };
+}
+
+/** Poche kangourou : un seul morceau, posé au milieu devant juste au-dessus du bord-côte. */
+export function tracerKangourou(p, devant) {
+  const L = p.longueur - bordCote(p), h = Math.min(18, L - 2), haut = 10, large = Math.min(16, devant.hancheCote[0] - 5), y = L - h, forme = [[0, 0], [haut, 0], [large, h * 0.62], [large, h], [0, h]];
+  const bords = [['haut', 2], ['ouverture', 2], ['cote', p.marge], ['bas', p.marge], ['milieu', 0]].map(([nom, marge], i) => ({ nom, marge, pts: [forme[i], forme[(i + 1) % 5]] }));
+  return {
+    ajout: { dos: false, id: 'poche', contour: forme.map(([a, b]) => [a, b + y]), piqures: [{ pts: [[0, y], [haut, y]], d: [0.25] }, { pts: [[haut, y], [large, y + h * 0.62]], d: [0.25, 1.6] }, { pts: [[large, y + h * 0.62], [large, y + h]], d: [0.25] }] },
+    piece: faire({ id: 'poche', titre: 'Poche kangourou', consigne: 'Couper 1 fois au pli', bords, pli: [[0, 1.5], [0, h - 1.5]], droitFil: [[2.6, 2.5], [2.6, h - 3]], texte: [4, h * 0.45], petit: true, notes: ['Milieu sur milieu, bas pris dans la couture du bord-côte'] }),
   };
 }
 

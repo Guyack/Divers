@@ -1,7 +1,7 @@
 // Corsage : devant au pli avec pince de poitrine et pince de taille,
 // dos en deux morceaux avec pince de taille. La taille est à y = 0, le haut vers les y négatifs.
 import { cranEmmanchure, appliquer, bezier, couper, courbeTangente, croiser, dist, lerp, longueur, pivot, tourner, unitaire } from './geom.js';
-import { auPli, chapeau, colDebout, consigneMilieu, contourCoupe, court, fmt, manteau, margeMilieu, rogner, sansPince } from './jupe.js';
+import { auPli, chapeau, colDebout, consigneMilieu, contourCoupe, court, fmt, manteau, margeMilieu, rogner, sansPince, bordCote } from './jupe.js';
 import { modifier } from './libre.js';
 import { bordsDevant, lignesDevant, parDessus, dessinerRevers, tracerRevers } from './manteau.js';
 
@@ -148,10 +148,10 @@ function prolonger(q, p, total) {
 }
 
 function piece(q, p) {
-  const marges = { encolure: p.marge, epaule: p.marge, emmanchure: p.marge, cote: p.marge, taille: p.marge, ourlet: p.volant ? p.marge : p.ourlet, fente: 4, milieu: margeMilieu(p, q.dos) };
+  const cousu = p.volant || bordCote(p), marges = { encolure: p.marge, epaule: p.marge, emmanchure: p.marge, cote: p.marge, taille: p.marge, ourlet: cousu ? p.marge : p.ourlet, fente: 4, milieu: margeMilieu(p, q.dos) };
   const long = q.zone === 'long';
   let plats = q.bords.map((b) => ({
-    nom: b.nom, ourlet: b.nom === 'ourlet' && !p.volant, marge: marges[b.nom],
+    nom: b.nom, ourlet: b.nom === 'ourlet' && !cousu, marge: marges[b.nom],
     pts: b.segs.flatMap((s, i) => (b.pinces?.[i] ? [...s, b.pinces[i].cap] : s)).filter((v, i, t) => !i || dist(v, t[i - 1]) > 1e-6),
   }));
   if (!q.dos && p.ouverture === 'devant') plats = manteau(p) ? bordsDevant(plats, q, p) : rogner(plats);
