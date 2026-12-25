@@ -11,7 +11,7 @@ import { faire, placerBoutons, quartVolant, tracerBande, tracerBordCote, tracerC
 
 /** Parties qu'on peut couper dans une autre couleur, et les pièces qu'elles regroupent. */
 export const PARTIES = {
-  col: ['Col', 'col', 'pied', 'bande', 'capuche'], manche: ['Manches', 'manche'], poignet: ['Poignets', 'poignet', 'bracelet'], patte: ['Patte de boutonnage', 'patte'],
+  col: ['Col', 'col', 'pied', 'bande', 'capuche'], manche: ['Manches', 'manche', 'manche-dessous'], poignet: ['Poignets', 'poignet', 'bracelet'], patte: ['Patte de boutonnage', 'patte'],
   revers: ['Revers', 'revers'], poche: ['Poches', 'poche', 'rabat'], ceinture: ['Ceinture', 'ceinture'], bordcote: ['Bord-côte', 'bordcote'], volant: ['Volant', 'volant'], bas: ['Bas', 'devant', 'dos'],
 };
 /** Partie d'une pièce ; le bas ne se détache que s'il est coupé séparément du haut. */
@@ -64,7 +64,7 @@ export function tracer(reglages) {
   if (manteau(p)) {
     const [d, a] = b.pieces, c = pansManteau(p, haut.devant, haut.dos, d, a, faire);
     pieces.push(...c.pieces); r.doublures = c.doublures;
-    if (p.doublure) r.doublures.push(...tracerManche({ ...p, longueurManche: p.longueurManche - 2 }, haut.devant, haut.dos).pieces.map((q) => ({ ...q, id: 'dl-manche', titre: 'Doublure manche' })));
+    if (p.doublure) r.doublures.push(...tracerManche({ ...p, longueurManche: p.longueurManche - 2 }, haut.devant, haut.dos).pieces.map((q) => ({ ...q, id: `dl-${q.id}`, titre: q.id === 'manche' && p.manche !== 'deux' ? 'Doublure manche' : `Doublure ${q.titre.toLowerCase()}` })));
     ajouts.push(...ajoutsManteau(p, haut.devant)); boutons.push(...boutonsManteau(p, haut.devant));
   }
   if (p.poches === 'rabat') {
@@ -99,7 +99,7 @@ export function tracer(reglages) {
   r.doublures ??= [];
   r.libre = libre;
   // Tout ce qui se dessine à la main : le corps, puis la manche, le col et le revers.
-  r.dessin = [...b.demis.filter((q) => q.zone !== 'volant'), ...(r.manche ? [r.manche] : []), ...(r.col?.formes ?? plats), ...(haut?.devant.revers ? [haut.devant.revers.forme] : [])];
+  r.dessin = [...b.demis.filter((q) => q.zone !== 'volant'), ...(r.manche ? [r.manche] : []), ...(r.manche?.sous ? [r.manche.sous] : []), ...(r.col?.formes ?? plats), ...(haut?.devant.revers ? [haut.devant.revers.forme] : [])];
   r.decoupes = appliquerDecoupes(pieces, r.dessin, p, libre.decoupes);
   r.principales = pieces.filter((q) => /^(corsage-)?(devant|dos)(~|$)/.test(q.id));
   // Le tracé d'avant retouches et dessin libre accompagne chaque pièce, pour voir ce qui a bougé.

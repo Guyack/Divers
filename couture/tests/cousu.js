@@ -44,10 +44,17 @@ export function verifier(j, nom) {
     assert.ok(2 * (x(false) + x(true)) >= tour + (y === 'taille' ? 3 : -2.5), `${nom} : le vêtement passe aux ${y}`);
   }
   if (j.manche) {
-    const m = j.manche, b = Object.fromEntries(m.bords.map((q) => [q.nom, longueur(q.segs[0])])), k = p.manche === 'ballon' ? 1.45 : 1.05;
+    const m = j.manche, lire = (o) => Object.fromEntries((o?.bords ?? []).map((q) => [q.nom, longueur(q.segs[0])])), b = lire(m), d = lire(m.sous), k = p.manche === 'ballon' ? 1.45 : 1.05;
+    if (m.sous) { b.teteDevant += d.teteDevant; b.teteDos += d.teteDos; }
     proche(b.teteDevant, l(haut, false, 'emmanchure') * k, 0.1, `${nom} : tête de manche devant`);
     proche(b.teteDos, l(haut, true, 'emmanchure') * k, 0.1, `${nom} : tête de manche dos`);
-    proche(b.dessous, b.dessousDos, 0.05, `${nom} : dessous de manche`);
+    if (m.sous) {
+      // Le dessus s'étire un peu au creux du coude et se soutient au dos, jamais plus que ce qu'un fer rattrape.
+      assert.ok(b.saignee <= d.saignee + 0.05 && b.saignee > d.saignee - 1.3, `${nom} : couture devant de la manche (${b.saignee} et ${d.saignee})`);
+      assert.ok(b.coude >= d.coude - 0.05 && b.coude < d.coude + 1.3, `${nom} : couture dos de la manche (${b.coude} et ${d.coude})`);
+      proche(b.ourlet + d.ourlet, m.bas, 0.01, `${nom} : bas de manche`);
+      assert.ok(m.bas >= p.poignet + 7, `${nom} : la main passe (${m.bas})`);
+    } else proche(b.dessous, b.dessousDos, 0.05, `${nom} : dessous de manche`);
     assert.ok(m.W >= Math.min(p.bras + 4.9, m.W + (m.h < 6 ? 0 : 99)), `${nom} : le bras passe (${m.W} pour ${p.bras})`);
   }
   const capuche = j.pieces.find((q) => q.id === 'capuche');

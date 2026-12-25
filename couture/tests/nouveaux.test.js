@@ -8,6 +8,7 @@ import { etapes, fournitures } from '../src/gamme.js';
 import { plansDeCoupe } from '../src/coupe.js';
 import { stylesDe } from '../src/manteau.js';
 import { longueur } from '../src/geom.js';
+import { ecartsManche, placerPoint, remede } from '../src/libre.js';
 import { verifier } from './cousu.js';
 
 const de = (vetement, genre, t, o = {}) => ({ genre, ...mesuresStandard(t, genre), ...depart(vetement, genre), ...o });
@@ -55,10 +56,40 @@ test('en 3D : la capuche part de toute l’encolure et le bord-côte ferme le ba
   }
 });
 
+test('manche tailleur : deux pièces cousues en 3D, pour la veste et le manteau seulement', () => {
+  for (const [v, genre] of [['veste', 'femme'], ['manteau', 'homme']]) {
+    const j = tracer(de(v, genre, genre === 'homme' ? 50 : 40)), m = mailler(j, creerCorps(j.params), 2.6), l = m.pieces.filter((q) => q.nom === 'manche');
+    assert.deepEqual(j.pieces.filter((q) => q.id.startsWith('manche')).map((q) => q.titre), ['Dessus de manche', 'Dessous de manche']);
+    assert.equal(j.doublures.filter((q) => q.id.startsWith('dl-manche')).length, 2);
+    assert.equal(l.length, 4);
+    for (const s of [1, -1]) {
+      const [haut, bas] = [false, true].map((dos) => l.find((q) => q.dos === dos && q.signe === s)), part = (q, nom) => q.bord[nom].map((i) => m.particule[q.base + i]);
+      for (const nom of ['saignee', 'coude']) assert.deepEqual(part(haut, nom), part(bas, nom).reverse(), `${v} : ${nom} cousue`);
+      const emm = [false, true].flatMap((dos) => part(m.pieces.find((q) => q.nom === 'corsage' && q.dos === dos && q.signe === s), 'emmanchure')), tete = [haut, bas].flatMap((q) => [...part(q, 'teteDevant'), ...part(q, 'teteDos')]);
+      assert.deepEqual([...new Set(tete)].sort((a, b) => a - b), [...new Set(emm)].sort((a, b) => a - b), `${v} : la tête remplit l’emmanchure`);
+    }
+    assert.equal(m.boutons.length, m.niveaux.length);
+    assert.equal(m.boutons.length - m.petits, v === 'veste' ? 6 : 0);
+  }
+  for (const v of ['chemise', 'robe', 'sweat']) assert.notEqual(nettoyer({ vetement: v, manche: 'deux' }).manche, 'deux', v);
+  tous((genre, t) => { for (const longueurManche of [18, 40, 70]) verifier(tracer(de('veste', genre, t, { longueurManche })), `manche ${genre} ${t} ${longueurManche}`); });
+});
+
+test('manche tailleur dessinée : « égaliser » rattrape ses coutures', () => {
+  const o = de('veste', 'femme', 40), points = [{ zone: 'manche', dos: false, bord: 'ourlet', n: 0, dx: 0, dy: 2 }, { zone: 'manche', dos: false, bord: 'coude', n: 0, dx: 0, dy: 2 }], r = tracer({ ...o, libre: { points } });
+  const e = ecartsManche(r.manche, r.params);
+  assert.deepEqual(e.map((v) => v.bord), ['saignee', 'coude']);
+  for (const v of e) {
+    const { o: pt, u } = remede(v, r.dessin), s = tracer({ ...o, libre: { points: placerPoint(points, pt, u[0] * v.ecart, u[1] * v.ecart) } });
+    assert.ok(!ecartsManche(s.manche, s.params).some((w) => w.bord === v.bord), `${v.bord} égalisée`);
+  }
+});
+
 test('montage et fournitures parlent du bon vêtement', () => {
   const dire = (v, genre, o, tissu) => { const j = tracer(de(v, genre, genre === 'homme' ? 50 : 40, o)), plan = plansDeCoupe(j, 150, true).principal; assert.ok(plan.metrage > 90 && plan.metrage < 330, `${v} ${plan.metrage}`); return `${texte(fournitures(j, plan, tissu))} ${texte(etapes(j, tissu))}`; };
   assert.match(dire('veste', 'femme', {}, 'flanelle'), /20 mm.*la veste/s); assert.doesNotMatch(dire('veste', 'homme', {}, 'flanelle'), /manteau|undefined|NaN/);
   assert.match(dire('sweat', 'femme', {}, 'molleton'), /cordon.*kangourou.*capuche.*bord-côte/s);
   assert.doesNotMatch(dire('sweat', 'homme', { col: 'sans', poches: 'sans' }, 'jersey'), /capuche|cordon|kangourou|t-shirt|glissière|undefined|NaN/);
+  assert.match(dire('veste', 'femme', {}, 'flanelle'), /6 boutons de 15 mm.*dessus et dessous/s); assert.match(dire('veste', 'femme', { manche: 'droite' }, 'flanelle'), /Fermer le dessous de bras/);
   assert.match(dire('manteau', 'femme', { col: 'capuche', poches: 'sans' }, 'lainage'), /capuche prise entre/);
 });

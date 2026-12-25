@@ -29,6 +29,7 @@ export function fournitures(patron, plan, tissu, contraste = null) {
     l.push(p.boutonnage === 'croise' ? `${n} boutons de ${mm} mm, et un bouton plat de ${v ? 15 : 18} mm pour l’intérieur` : `${n} boutons de ${mm} mm`,
       `Entoilage thermocollant tissé : ${v ? '1' : '1,5'} m en 90 cm de large, pour les parementures, ${['sans', 'capuche'].includes(p.col) ? '' : 'le col, '}le haut des devants et les ourlets`,
       `Une paire d’épaulettes fines et deux bandes de ${v ? 'flanelle' : 'lainage'} de 4 × 25 cm pour soutenir les têtes de manche`, 'Ruban de coton de 1 cm : 1,5 m, pour les épaules et la cassure des revers',
+      ...(patron.manche?.manchette?.length ? [`${2 * patron.manche.manchette.length} boutons de 15 mm pour les bas de manche`] : []),
       'Une bobine de fil assorti et du fil à boutonnière', `Aiguille ${m.aiguille}`, 'Toile à patron ou coton épais pour l’essai : essayez-la par-dessus ' + (v ? 'une chemise' : 'un pull'));
     return l;
   }
@@ -209,13 +210,14 @@ function etapesManteau(patron, tissu) {
   if (p.col === 'capuche') dire('Préparer la capuche', 'Assembler les deux moitiés du dessus par l’arrière, cranter la courbe, ouvrir au fer. Faire de même pour la doublure, puis les coudre ensemble sur le bord du visage et retourner. Bâtir sur l’encolure, couture sur le milieu dos, crans aux épaules ; les bords se rejoignent au milieu devant.');
   dire('Assembler les parementures', `Fermer les épaules des parementures devant et dos.${revers ? ' Piquer le dessus de col sur leur encolure, comme le dessous.' : ''}`);
   dire(revers ? 'Coudre col, revers et bords devant' : 'Coudre la parementure', `${revers ? 'Endroit contre endroit, piquer le tour du col d’un cran à l’autre, puis chaque revers et bord devant du cran à l’ourlet. S’arrêter exactement au cran.' : `Endroit contre endroit, piquer l’encolure et les bords devant, ${p.col === 'sans' ? 'd’un ourlet à l’autre' : p.col === 'capuche' ? 'la capuche prise entre les deux' : 'le col pris entre les deux'}.`} Dégarnir les marges en escalier, cranter, retourner et repasser${revers ? ' en roulant la couture vers l’envers : sous le revers en haut, à l’intérieur en bas' : ''}.`);
-  dire('Fermer et monter les manches', 'Fermer le dessous de bras. Soutenir la tête avec deux fils de fronce, la réduire à la vapeur, sans pli. Cran du haut sur l’épaule, un cran devant, deux crans dos. Coudre ensuite la bande de lainage dans la marge de la tête, puis l’épaulette.');
+  dire('Fermer et monter les manches', (patron.manche.sous ? 'Assembler dessus et dessous, d’abord la couture devant : étirer le dessus au fer, au creux du coude, pour que les crans se rejoignent. Fermer ensuite la couture dos en soutenant le dessus entre les crans du coude. Ouvrir les coutures à la vapeur. ' : 'Fermer le dessous de bras. ') + 'Soutenir la tête avec deux fils de fronce, la réduire à la vapeur, sans pli. Cran du haut sur l’épaule, un cran devant, deux crans dos. Coudre ensuite la bande de lainage dans la marge de la tête, puis l’épaulette.');
   dire('Faire les ourlets', `Laisser pendre une nuit. Replier ${fmt(p.ourlet)} cm en bas et 4 cm aux manches, fixer à la main sur l’entoilage.`);
   if (p.doublure) {
     dire('Assembler la doublure', `Mêmes coutures que ${veste(p) ? 'la veste' : 'le manteau'}${!sansPince(p) ? ', pinces comprises' : ''}. Plier 2 cm au milieu dos sur toute la hauteur et ne fixer ce pli qu’en haut : il laisse bouger les épaules. Laisser une ouverture de 25 cm dans une manche.`);
     dire('Monter la doublure', 'La piquer sur le bord intérieur des parementures, endroit contre endroit, en s’arrêtant à 8 cm de l’ourlet. Fixer les marges d’emmanchure ensemble aux épaules et sous les bras. Glisser les manches, coudre les bas de manche et l’ourlet : la doublure s’arrête 2 cm plus haut. Retourner par la manche et refermer.');
   } else dire('Finir l’intérieur', 'Border d’un biais les marges et le bord des parementures, puis fixer les parementures aux épaules à la main.');
   dire('Boutonnières et boutons', croise ? `Boutonnières horizontales sur le devant ${dessus}, au bord. Coudre l’autre rang en décor, et un bouton plat à l’intérieur pour tenir le devant du dessous.` : `${patron.boutons.length} boutonnières horizontales sur le devant ${dessus}, partant 0,3 cm au-delà du milieu vers le bord. Coudre les boutons avec une tige de l’épaisseur du tissu.`);
+  if (patron.manche.manchette?.length) dire('Boutons des manches', `${patron.manche.manchette.length} petits boutons à chaque bas de manche, le long de la couture dos, cousus en décor à travers le dessus seulement.`);
   dire('Dernier coup de fer', 'À la vapeur avec une pattemouille, sans appuyer. Laisser sécher sur un cintre large.');
   return e;
 }

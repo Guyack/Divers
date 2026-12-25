@@ -432,7 +432,7 @@ VUES.forEach((k, i) => {
 // Dessiner sur le patron, avec l'essayage à côté.
 editeur = monterEditeur({
   etat: () => etat, patron: () => patron, changer: (maj) => changer(maj), retenir, defaire, peutDefaire: () => pile.some(ici),
-  tourner: (dos, zone) => { vue?.cadrer(dos ? Math.PI : zone === 'col' && etat.col === 'capuche' ? 2.5 : zone === 'manche' ? 0.6 : 0, ['col', 'pied', 'revers'].includes(zone) ? [(corps?.yEpaule ?? 38) - 6, 46] : undefined); reveil = true; },
+  tourner: (dos, zone) => { vue?.cadrer(zone === 'manche' && dos ? 2.3 : dos ? Math.PI : zone === 'col' && etat.col === 'capuche' ? 2.5 : zone === 'manche' ? 0.6 : 0, ['col', 'pied', 'revers'].includes(zone) ? [(corps?.yEpaule ?? 38) - 6, 46] : undefined); reveil = true; },
   basculer(oui) {
     if (oui && ajuste) ajuster(false);
     if (oui && $('pieces').getAttribute('aria-pressed') === 'true') { $('pieces').setAttribute('aria-pressed', false); vue?.eclater(false); }

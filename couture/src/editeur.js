@@ -13,6 +13,8 @@ const AIDE = {
   verrou: 'Tirez un point. Les bords en pointillé sont cousus à l’encolure : ils ne bougent pas.',
 };
 const AXES = { manche: ['Vers le devant', 'devant', 'dos'], col: ['Vers la droite', 'la droite', 'la gauche'], pied: ['Vers la droite', 'la droite', 'la gauche'], revers: ['Vers la droite', 'la droite', 'la gauche'] };
+/** Un dessous de manche est vu de l'extérieur : son dos est à droite. */
+const axes = (o) => (o.zone === 'manche' && o.dos ? ['Vers le dos', 'dos', 'devant'] : AXES[o.zone]);
 const SANS_POINT = 'Pas ici : la ligne sortirait de la pièce ou croiserait une pince.';
 const RIEN = { points: [], pinces: [], decoupes: [] };
 
@@ -112,7 +114,7 @@ export function monterEditeur(hote) {
     prises = lister();
     choix = prises.find((o) => o.id === choix?.id) ?? null;
     const zones = new Set(demis().map((d) => d.zone)), deux = zones.has('corsage');
-    $('pieces-ed').innerHTML = demis().map((d) => `<button type="button" data-piece="${cle(d)}" aria-pressed="${cle(d) === piece}">${{ manche: 'Manche', col: hote.patron().params.col === 'capuche' ? 'Capuche' : 'Col', pied: 'Col', revers: 'Revers' }[d.zone] ?? (deux ? `${d.zone === 'corsage' ? 'Haut' : 'Bas'} ${d.dos ? 'dos' : 'devant'}` : d.dos ? 'Dos' : 'Devant')}</button>`).join('');
+    $('pieces-ed').innerHTML = demis().map((d) => `<button type="button" data-piece="${cle(d)}" aria-pressed="${cle(d) === piece}">${{ manche: d.dos ? 'Dessous de manche' : hote.patron().manche?.sous ? 'Dessus de manche' : 'Manche', col: hote.patron().params.col === 'capuche' ? 'Capuche' : 'Col', pied: 'Col', revers: 'Revers' }[d.zone] ?? (deux ? `${d.zone === 'corsage' ? 'Haut' : 'Bas'} ${d.dos ? 'dos' : 'devant'}` : d.dos ? 'Dos' : 'Devant')}</button>`).join('');
     $('outils-ed').innerHTML = Object.entries(OUTILS).map(([k, n]) => `<button type="button" data-outil-ed="${k}" aria-pressed="${k === outil}"${outils(q).includes(k) ? '' : ' disabled'}>${n}</button>`).join('');
     const pas = 10 * cadre.k, l = table.clientWidth, h = table.clientHeight, S = (c, d, x = '') => `<path class="${c}" d="${d}" ${x}/>`, modifie = libre().points.length || libre().pinces.length;
     const quad = [];
@@ -140,7 +142,7 @@ export function monterEditeur(hote) {
   const cm = (v) => `${fmt(Math.abs(v), 2)} cm`;
   function dire(o) {
     if (outil !== 'points') return genre() + o.nom.toLowerCase() + (o.pince ? `, ${nomBord(o.pince.bord).toLowerCase()}` : '');
-    const { dx, dy } = deplacement(o), [, plus, moins] = AXES[o.zone] ?? [0, 'le côté', 'le milieu'], vers = o.zone === 'manche' ? 'vers le ' : 'vers ', l = [dx && `${cm(dx)} ${vers}${dx > 0 ? plus : moins}`, dy && `${cm(dy)} plus ${dy > 0 ? 'bas' : 'haut'}`].filter(Boolean);
+    const { dx, dy } = deplacement(o), [, plus, moins] = axes(o) ?? [0, 'le côté', 'le milieu'], vers = o.zone === 'manche' ? 'vers le ' : 'vers ', l = [dx && `${cm(dx)} ${vers}${dx > 0 ? plus : moins}`, dy && `${cm(dy)} plus ${dy > 0 ? 'bas' : 'haut'}`].filter(Boolean);
     return `${o.nom}${l.length ? `, ${l.join(', ')}` : ''}`;
   }
 
@@ -148,7 +150,7 @@ export function monterEditeur(hote) {
     const q = demi(), champ = (id, nom, v, pas = 0.25) => `<label for="${id}">${nom}<input type="number" inputmode="decimal" id="${id}" step="${pas}" value="${+v.toFixed(2)}"></label>`;
     let html = '';
     if (outil === 'points') {
-      if (choix) { const { dx, dy } = deplacement(choix); html = `<strong>${esc(choix.nom)}</strong><div class="cotes">${choix.axe ? '' : champ('ed-dx', AXES[q.zone]?.[0] ?? 'Vers le côté', dx)}${champ('ed-dy', 'Vers le bas', dy)}${choix.ajoute ? '<button type="button" data-ed="retirer">Retirer</button>' : dx || dy ? '<button type="button" data-ed="remettre">Remettre</button>' : ''}</div>`; }
+      if (choix) { const { dx, dy } = deplacement(choix); html = `<strong>${esc(choix.nom)}</strong><div class="cotes">${choix.axe ? '' : champ('ed-dx', axes(q)?.[0] ?? 'Vers le côté', dx)}${champ('ed-dy', 'Vers le bas', dy)}${choix.ajoute ? '<button type="button" data-ed="retirer">Retirer</button>' : dx || dy ? '<button type="button" data-ed="remettre">Remettre</button>' : ''}</div>`; }
       if (q.zone === 'manche' && !choix) { const M = patron.manche, [t, E] = [M.tete, M.emmanchure].map((v) => v[0] + v[1]); html += `<strong>Tête ${fmt(t)} cm, emmanchure ${fmt(E)} cm</strong><p>${t < E ? 'Il manque' : patron.params.manche === 'ballon' || t > E * 1.09 ? 'À froncer :' : 'Embu à répartir :'} ${fmt(Math.abs(t - E))} cm. Largeur au bras : ${fmt(M.W)} cm.</p>`; }
       if (!estForme(q.zone) || q.zone === 'manche') html += `<label class="coche"><input type="checkbox" id="ed-ensemble"${ensemble ? ' checked' : ''}>Bouger ensemble les deux côtés d'une couture</label>`;
     } else if (outil === 'pinces') {

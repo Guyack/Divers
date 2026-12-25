@@ -63,7 +63,7 @@ export const ENCOLURES = { rond: 'Ronde', v: 'En V', carre: 'Carrée', bateau: '
 export const CHOIX = {
   formeEncolure: ENCOLURES,
   bas: { lisse: 'Lisse', fronce: 'Froncé' },
-  manche: { sans: 'Sans', droite: 'Droites', cloche: 'Cloche', ballon: 'Ballon', poignet: 'À poignet', cotes: 'À bord-côte' },
+  manche: { sans: 'Sans', droite: 'Droites', deux: 'Tailleur', cloche: 'Cloche', ballon: 'Ballon', poignet: 'À poignet', cotes: 'À bord-côte' },
   col: { sans: 'Sans col', claudine: 'Claudine', chemise: 'Chemise', officier: 'Officier', tailleur: 'À revers', capuche: 'Capuche' },
   ouverture: { dos: 'Fermé au dos', devant: 'Boutonné devant' },
   poches: { sans: 'Sans', plaquees: 'Plaquées', couture: 'Dans la couture', rabat: 'À rabat', kangourou: 'Kangourou' },
@@ -108,6 +108,7 @@ export const UTILE = {
 /** Une valeur précise d'une option est-elle disponible ? */
 export function permis(p, cle, v) {
   if (v === 'tailleur' || v === 'rabat') return manteau(p);
+  if (v === 'deux') return manteau(p);
   if (v === 'capuche') return p.vetement === 'sweat' || p.vetement === 'manteau';
   if (v === 'cotes' || v === 'kangourou') return p.vetement === 'sweat';
   if (p.vetement === 'sweat') { const l = { manche: ['sans', 'droite'], col: ['sans'], poches: ['sans'], formeEncolure: ['rond', 'v'] }[cle]; if (l) return l.includes(v); }
@@ -125,9 +126,9 @@ export function depart(vetement, genre, hh = 20) {
     chemise: { longueur: hh + (h ? 10 : 6), aisancePoitrine: h ? 14 : 10, evasement: h ? 0 : 6, manche: 'poignet', longueurManche: h ? 63 : 58, col: 'chemise', ouverture: 'devant', poches: h ? 'plaquees' : 'sans' },
     tshirt: { longueur: hh + 5, aisancePoitrine: h ? 10 : 8, evasement: h ? 0 : 4, manche: 'droite', longueurManche: h ? 24 : 20, decolleteDevant: 1 },
     sweat: { longueur: hh + (h ? 10 : 8), aisancePoitrine: h ? 18 : 14, aisanceHanches: h ? 14 : 10, evasement: 0, manche: 'cotes', longueurManche: h ? 65 : 60, col: 'capuche', poches: 'kangourou', decolleteDevant: 1 },
-    veste: { longueur: h ? 30 : 28, aisancePoitrine: h ? 14 : 10, aisanceHanches: h ? 9 : 7, evasement: h ? 0 : 4, manche: 'droite', longueurManche: h ? 64 : 59, col: 'tailleur', ouverture: 'devant', poches: 'rabat', doublure: true, cassure: h ? 2 : 4 },
+    veste: { longueur: h ? 30 : 28, aisancePoitrine: h ? 14 : 10, aisanceHanches: h ? 9 : 7, evasement: h ? 0 : 4, manche: 'deux', longueurManche: h ? 64 : 59, col: 'tailleur', ouverture: 'devant', poches: 'rabat', doublure: true, cassure: h ? 2 : 4 },
     gilet: { longueur: hh + 1, aisancePoitrine: 8, evasement: 0, formeEncolure: 'v', decolleteDevant: 15, ouverture: 'devant' },
-    manteau: { longueur: h ? 58 : 62, aisancePoitrine: h ? 20 : 16, aisanceHanches: h ? 14 : 12, evasement: h ? 2 : 6, manche: 'droite', longueurManche: h ? 66 : 61, col: 'tailleur', ouverture: 'devant', poches: 'rabat', doublure: true, fente: h ? 24 : 0 },
+    manteau: { longueur: h ? 58 : 62, aisancePoitrine: h ? 20 : 16, aisanceHanches: h ? 14 : 12, evasement: h ? 2 : 6, manche: 'deux', longueurManche: h ? 66 : 61, col: 'tailleur', ouverture: 'devant', poches: 'rabat', doublure: true, fente: h ? 24 : 0 },
     pantalon: { longueur: h ? 104 : 101, aisanceHanches: h ? 6 : 4, largeurBas: 40, poches: 'couture' },
     short: { longueur: 45, aisanceHanches: h ? 6 : 4, largeurBas: 64, poches: 'couture' },
   }[vetement] };

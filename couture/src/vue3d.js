@@ -382,8 +382,8 @@ export function creerVue(conteneur) {
       lies.forEach((l, i) => { porter(P, N, l, niveau[i] === null ? (manteau(data.patron.params) ? -0.25 : -0.05) : dessus * niveau[i], p, q); RP.array.set(p, 3 * i); RN.array.set(q, 3 * i); });
       RP.needsUpdate = RN.needsUpdate = true;
     }
-    const mat = new T.Matrix4(), rot = new T.Quaternion(), haut = new T.Vector3(0, 1, 0), g0 = manteau(data.patron.params) ? 1.6 : 1, un = new T.Vector3(g0, g0, g0);
-    maille.boutons.forEach((l, i) => { porter(P, N, l, 0.24 + epais + maille.niveaux[i] * (0.12 + epais), p, q); rot.setFromUnitVectors(haut, new T.Vector3(...q).normalize()); boutons.setMatrixAt(i, mat.compose(new T.Vector3(...p), rot, un)); });
+    const mat = new T.Matrix4(), rot = new T.Quaternion(), haut = new T.Vector3(0, 1, 0), g0 = manteau(data.patron.params) ? 1.6 : 1, un = new T.Vector3(g0, g0, g0), petit = new T.Vector3(1.1, 1.1, 1.1);
+    maille.boutons.forEach((l, i) => { porter(P, N, l, 0.24 + epais + maille.niveaux[i] * (0.12 + epais), p, q); rot.setFromUnitVectors(haut, new T.Vector3(...q).normalize()); boutons.setMatrixAt(i, mat.compose(new T.Vector3(...p), rot, i < maille.petits ? un : petit)); });
     boutons.instanceMatrix.needsUpdate = true;
     g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = g.attributes.creux.needsUpdate = true;
   }

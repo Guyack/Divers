@@ -12,11 +12,11 @@ import { verifierTombe } from './tombe.js';
 const modele = (vetement, genre = 'femme', plus = {}) => ({ genre, ...mesuresStandard(genre === 'homme' ? 50 : 40, genre), ...depart(vetement, genre), ...plus });
 const VIDE = { points: [], pinces: [], decoupes: [] };
 const avec = (o, l) => tracer({ ...o, libre: { ...VIDE, ...l } });
-const forme = (r, zone) => r.dessin.find((q) => q.zone === zone);
+const forme = (r, zone, dos = false) => r.dessin.find((q) => q.zone === zone && q.dos === dos);
 const bord = (q, nom) => longueur((q.segs ? q : q.bords.find((b) => b.nom === nom)).segs.flat());
 const point = (zone, nom, n, dx, dy, l = []) => placerPoint(l, { zone, dos: false, bord: nom, n }, dx, dy);
 const CAS = [['robe', 'femme', { manche: 'ballon', col: 'claudine' }], ['robe', 'femme', { manche: 'cloche' }], ['chemise', 'femme', {}], ['chemise', 'homme', {}], ['chemise', 'femme', { col: 'officier' }], ['tshirt', 'femme', {}],
-  ['manteau', 'femme', {}], ['manteau', 'homme', { boutonnage: 'croise' }], ['manteau', 'femme', { col: 'claudine' }], ['manteau', 'femme', { col: 'officier' }]];
+  ['manteau', 'femme', { manche: 'droite' }], ['manteau', 'femme', {}], ['veste', 'homme', {}], ['manteau', 'homme', { boutonnage: 'croise' }], ['manteau', 'femme', { col: 'claudine' }], ['manteau', 'femme', { col: 'officier' }]];
 
 test('manches, cols et revers se tirent et se coupent toujours', () => {
   for (const [v, g, x] of CAS) {
@@ -25,11 +25,13 @@ test('manches, cols et revers se tirent et se coupent toujours', () => {
     for (const q of formes) for (const pt of pointsDe(q, r.params)) {
       let points = [];
       for (const t of [pt, ...lies(pt, r.dessin)]) points = placerPoint(points, t, pt.axe ? 0 : t.miroir ? -0.6 : 0.6, -0.8);
-      const s = avec(o, { points }), n = forme(s, q.zone), nom = `${v} ${JSON.stringify(x)} ${pt.nom}`;
+      const s = avec(o, { points }), n = forme(s, q.zone, q.dos), nom = `${v} ${JSON.stringify(x)} ${pt.nom}`;
       assert.ok(!n.refus && n.modifie, nom);
       for (const b of q.bords) if (b.verrou) assert.ok(Math.abs(bord(n, b.nom) - bord(q, b.nom)) < 1e-6, `${nom} : ${b.nom} reste cousu`);
       for (const d of [...s.pieces, ...s.doublures]) assert.ok(!croise(d.coupe) && Math.abs(aire(d.coupe)) > Math.abs(aire(d.couture)), `${nom} : ${d.titre}`);
-      if (q.zone === 'manche') assert.ok(Math.abs(bord(n, 'dessous') - bord(n, 'dessousDos')) < 0.3, `${nom} : dessous égaux`);
+      const paires = q.zone === 'manche' && s.manche.sous && ['saignee', 'coude'].map((b) => bord(s.manche, b) - bord(s.manche.sous, b) - s.manche.jeu[b]);
+      if (paires) assert.ok(paires.every((d) => Math.abs(d) < 0.3), `${nom} : coutures de manche ${paires}`);
+      else if (q.zone === 'manche') assert.ok(Math.abs(bord(n, 'dessous') - bord(n, 'dessousDos')) < 0.3, `${nom} : dessous égaux`);
     }
   }
 });
@@ -100,6 +102,7 @@ test('un col droit dessiné change de hauteur en 3D', () => {
 const large = (l, nom, n, dx, dy) => point('manche', { dessous: 'dessousDos', ourlet: 'dessousDos' }[nom], n, -dx, dy, point('manche', nom, n, dx, dy, l));
 for (const [nom, o, points] of [
   ['manche évasée et froncée', modele('robe', 'femme', { manche: 'droite', longueurManche: 40 }), large(point('manche', 'teteDevant', 0, 0, -3), 'ourlet', 0, 6, 0)],
+  ['manche tailleur élargie au coude', modele('veste'), point('manche', 'coude', 'milieu', -1.5, 0)],
   ['manche cintrée au coude', modele('tshirt', 'femme', { longueurManche: 58 }), large([], 'dessous', 'milieu', -1, 0)],
 ]) test(`la 3D suit : ${nom}`, () => {
   assert.ok(!avec(o, { points }).dessin.some((q) => q.refus));

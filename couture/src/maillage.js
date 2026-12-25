@@ -257,7 +257,8 @@ export function mailler(patron, corps, pas = 2) {
     return [u, h, z];
   };
   const M = patron.manche;
-  const emmanchures = [0, 1].map((k) => corsage[k] && graduer(reperes(bordDe(corsage[k], 'emmanchure')), M ? M.tete[k] : longueurBord(bordDe(corsage[k], 'emmanchure')), pas));
+  const partage = M?.part?.map((v) => +v.toFixed(6)); // où une manche en deux pièces coupe l'emmanchure
+  const emmanchures = [0, 1].map((k) => corsage[k] && graduer([...reperes(bordDe(corsage[k], 'emmanchure')), ...(partage ? [partage[k]] : [])], M ? M.tete[k] : longueurBord(bordDe(corsage[k], 'emmanchure')), pas));
   let hauts = null;
   if (corsage[0]) {
     const ce = longs.length ? cote : graduer(enFace(corsage, 'cote'), longueurBord(bordDe(corsage[0], 'cote')), pas);
@@ -288,8 +289,18 @@ export function mailler(patron, corps, pas = 2) {
   }
 
   // Manches : enroulées autour des bras, couture dessous.
-  let bras = null;
-  if (M) {
+  let bras = null, sousBras = null;
+  if (M?.sous) {
+    // Manche tailleur : dessus et dessous s'enroulent chacun de leur côté des lignes devant et dos.
+    const inverse = (l) => l.map((v) => 1 - v).reverse(), dessus = (k) => emmanchures[k].filter((v) => v <= partage[k] + 1e-9).map((v) => v / partage[k]), dessous = (k) => emmanchures[k].filter((v) => v >= partage[k] - 1e-9).map((v) => (v - partage[k]) / (1 - partage[k]));
+    const [saignee, coude] = ['saignee', 'coude'].map((nom) => graduer([], longueurBord(bordDe(M, nom)), pas));
+    const haut = mailleDemi(M, { teteDos: inverse(dessus(1)), teteDevant: dessus(0), saignee, coude: inverse(coude) }, pas), bas = mailleDemi(M.sous, { teteDevant: dessous(0), teteDos: inverse(dessous(1)), coude, saignee: inverse(saignee) }, pas);
+    const autour = (sous) => ([x, y]) => {
+      const [f, b] = M.tube(y), w = (f - b) / 2, a = (((sous ? -x : x) - (f + b) / 2) / w) * (Math.PI / 2);
+      return corps.bras.lieu(y - 4, sous ? Math.PI - a : a, Math.max((2 * w) / Math.PI, corps.bras.rayon(y) + 0.5));
+    };
+    [bras, sousBras] = [[haut, false], [bas, true]].map(([m, sous]) => [1, -1].map((s) => Object.assign(poser(m, 'manche', sous, s, autour(sous), [58, (corsage[0].base ?? 40) - 6]), { sens: -1 })));
+  } else if (M) {
     const dessous = graduer([], longueur(M.bords[2].segs[0]), pas);
     const m = mailleDemi(M, { teteDos: emmanchures[1].map((v) => 1 - v).reverse(), teteDevant: emmanchures[0], dessous, dessousDos: dessous.map((v) => 1 - v).reverse() }, pas);
     // Manche dessinée : sa largeur à chaque hauteur se lit sur les coutures de dessous.
@@ -321,9 +332,18 @@ export function mailler(patron, corps, pas = 2) {
       assembler(hauts[0][s], hauts[1][s], 'cote'); assembler(hauts[0][s], hauts[1][s], 'epaule');
       if (bras) {
         const b = bras[s], relier = (a, ids, o, jds) => ids.forEach((g, i) => souder(a.base + g, o.base + jds[i]));
-        relier(hauts[0][s], hauts[0][s].bord.emmanchure, b, b.bord.teteDevant);
-        relier(hauts[1][s], hauts[1][s].bord.emmanchure, b, [...b.bord.teteDos].reverse());
-        relier(b, b.bord.dessous, b, [...b.bord.dessousDos].reverse());
+        if (sousBras) {
+          const d = sousBras[s];
+          [['teteDevant', (l) => l], ['teteDos', (l) => [...l].reverse()]].forEach(([nom, sens], k) => {
+            const h = hauts[k][s], e = h.bord.emmanchure, n = b.bord[nom].length;
+            relier(h, e.slice(0, n), b, sens(b.bord[nom])); relier(h, e.slice(n - 1), d, sens(d.bord[nom]));
+          });
+          for (const nom of ['saignee', 'coude']) relier(b, b.bord[nom], d, [...d.bord[nom]].reverse());
+        } else {
+          relier(hauts[0][s], hauts[0][s].bord.emmanchure, b, b.bord.teteDevant);
+          relier(hauts[1][s], hauts[1][s].bord.emmanchure, b, [...b.bord.teteDos].reverse());
+          relier(b, b.bord.dessous, b, [...b.bord.dessousDos].reverse());
+        }
       }
       if (jupe.length) for (const k of [0, 1]) { const h = hauts[k][s], j = jupes[k][s], t = [...h.bord.taille].reverse(); t.forEach((g, i) => souder(h.base + g, j.base + j.bord.taille[i])); }
     }
@@ -416,7 +436,7 @@ export function mailler(patron, corps, pas = 2) {
   const nommer = (l, nom) => Object.assign([...l], { nom });
   for (const q of pieces) {
     if (['ceinture', 'pied', 'poignet', 'bordcote'].includes(q.nom)) continue;
-    for (const nom of ['cote', 'epaule', 'ourlet', 'encolure', 'emmanchure', 'taille', 'fente', 'dessous', 'entrejambe', 'fourche']) if (q.bord[nom]) q.lignes.push(nommer(q.bord[nom], nom));
+    for (const nom of ['cote', 'epaule', 'ourlet', 'encolure', 'emmanchure', 'taille', 'fente', 'dessous', 'saignee', 'coude', 'entrejambe', 'fourche']) if (q.bord[nom]) q.lignes.push(nommer(q.bord[nom], nom));
     if (q.dos && q.bord.milieu && q.nom !== 'volant' && (p.ouverture !== 'devant' || manteau(p)) && !enMaille(p)) q.lignes.push(nommer(q.bord.milieu, 'milieu'));
     for (const d of q.pinces) q.lignes.push(nommer(d.gauche, 'pince'), nommer(d.droite, 'pince'));
   }
@@ -431,6 +451,7 @@ export function mailler(patron, corps, pas = 2) {
     for (const pc of seuls(zones[a.zone][a.dos ? 1 : 0])) ajouts.push({ pc, id: a.id, plat: !!a.plat, fil: a.fil, piqures: a.piqures, fentes: a.fentes, bord: a.bord ?? [...a.contour, a.contour[0]], cote: a.cotes, niveaux: m.pts.map((q) => a.niveau?.(q) ?? 1), pts: m.pts, tris: m.tris, nb: m.pts.length, lies: attacher(pc, m.pts), contour: attacher(pc, reechantillonner([...a.contour, a.contour[0]], 90)) });
   }
   for (const b of patron.boutons) boutons.push(attacher(zones[b.zone][0][b.cote ?? 0], [b.p])[0]);
+  const manchettes = bras && M.manchette ? bras.flatMap((pc) => attacher(pc, M.manchette)) : []; // petits boutons du bas de manche
   const surpiqures = patron.traits.flatMap((t) => (t.seul ? zones[t.zone][0].slice(0, 1) : zones[t.zone][0]).map((pc) => attacher(pc, reechantillonner(t.pts, 40))));
 
   // Numérotation compacte des particules.
@@ -448,7 +469,7 @@ export function mailler(patron, corps, pas = 2) {
   // La ceinture s'arrête là où le corps la remplit.
   let retenue = 0;
   while (retenue > corps.retenue && corps.tour(retenue) + 0.75 < patron.chiffres.tourTaille) retenue -= 0.25;
-  return tisser({ pas, finesse: 1, retenue: Math.max(corps.retenue, retenue - 1), tombant, ajouts, boutons, niveaux: patron.boutons.map((b) => b.niveau ?? 0), surpiqures, positions: Float64Array.from(x), particule, pieces });
+  return tisser({ pas, finesse: 1, retenue: Math.max(corps.retenue, retenue - 1), tombant, ajouts, boutons: [...boutons, ...manchettes], petits: boutons.length, niveaux: [...patron.boutons.map((b) => b.niveau ?? 0), ...manchettes.map(() => 0)], surpiqures, positions: Float64Array.from(x), particule, pieces });
 }
 
 /** Triangles, arêtes (longueur au repos lue sur le patron) et plis entre triangles voisins. */
@@ -548,7 +569,7 @@ export function raffiner(m, x) {
     pas: m.pas / 2, retenue: m.retenue, finesse: 2 * m.finesse, pieces,
     tombant: m.tombant && { ...m.tombant, ...(m.tombant.lies ? { lies: m.tombant.lies.map(placer) } : { bord: m.tombant.bord.flatMap((a, q, t) => (q ? [3 * milieu(t[q - 1] / 3, a / 3), a] : [a])) }) },
     ajouts: m.ajouts.map((a) => ({ ...a, pc: anciens.get(a.pc), lies: a.lies.map(placer), contour: a.contour.map(placer) })),
-    boutons: m.boutons.map(placer), niveaux: m.niveaux, surpiqures: m.surpiqures.map((l) => l.map(placer)),
+    boutons: m.boutons.map(placer), niveaux: m.niveaux, petits: m.petits, surpiqures: m.surpiqures.map((l) => l.map(placer)),
   };
   for (const n of pieces) delete n.source;
   return tisser(Object.assign(r, { particule: Int32Array.from(particule), positions: Float64Array.from(pos) }));
