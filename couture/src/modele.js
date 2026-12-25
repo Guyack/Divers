@@ -3,7 +3,7 @@ import { longueur } from './geom.js';
 import { bordCote, colDebout, jambes, maille, manteau, nettoyer, PATTE, sansTaille, tracerBas } from './jupe.js';
 import { actives, corriger, nettoyerRetouches } from './retouches.js';
 import { appliquerPincements, nettoyerPincements } from './pincer.js';
-import { accorderTaille, appliquerDecoupes, nettoyerLibre, vide } from './libre.js';
+import { accorderTaille, appliquerDecoupes, appliquerEmpiecement, nettoyerLibre, vide } from './libre.js';
 import { tracerPantalon } from './pantalon.js';
 import { tracerCorsage, tracerLong } from './corsage.js';
 import { ajoutsManteau, boutonsManteau, pansManteau, pocheRabat, tracerColTailleur } from './manteau.js';
@@ -100,6 +100,7 @@ export function tracer(reglages) {
   r.libre = libre;
   // Tout ce qui se dessine à la main : le corps, puis la manche, le col et le revers.
   r.dessin = [...b.demis.filter((q) => q.zone !== 'volant'), ...(r.manche ? [r.manche] : []), ...(r.manche?.sous ? [r.manche.sous] : []), ...(r.col?.formes ?? plats), ...(haut?.devant.revers ? [haut.devant.revers.forme] : [])];
+  if (p.empiecement === 'epaules') r.empiecement = appliquerEmpiecement(pieces, haut.devant, haut.dos, p);
   r.decoupes = appliquerDecoupes(pieces, r.dessin, p, libre.decoupes);
   r.principales = pieces.filter((q) => /^(corsage-)?(devant|dos)(~|$)/.test(q.id));
   // Le tracé d'avant retouches et dessin libre accompagne chaque pièce, pour voir ce qui a bougé.

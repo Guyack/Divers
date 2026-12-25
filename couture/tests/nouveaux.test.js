@@ -7,9 +7,10 @@ import { mailler, raffiner } from '../src/maillage.js';
 import { etapes, fournitures } from '../src/gamme.js';
 import { plansDeCoupe } from '../src/coupe.js';
 import { stylesDe } from '../src/manteau.js';
-import { longueur } from '../src/geom.js';
-import { ecartsManche, placerPoint, remede } from '../src/libre.js';
+import { aire, longueur } from '../src/geom.js';
+import { dedans, ecartsManche, modelesDecoupe, placerPoint, remede } from '../src/libre.js';
 import { verifier } from './cousu.js';
+import { verifierTombe } from './tombe.js';
 
 const de = (vetement, genre, t, o = {}) => ({ genre, ...mesuresStandard(t, genre), ...depart(vetement, genre), ...o });
 const tous = (f) => { for (const genre in GENRES) for (const t of GENRES[genre].tailles) f(genre, t); };
@@ -92,4 +93,47 @@ test('montage et fournitures parlent du bon vêtement', () => {
   assert.doesNotMatch(dire('sweat', 'homme', { col: 'sans', poches: 'sans' }, 'jersey'), /capuche|cordon|kangourou|t-shirt|glissière|undefined|NaN/);
   assert.match(dire('veste', 'femme', {}, 'flanelle'), /6 boutons de 15 mm.*dessus et dessous/s); assert.match(dire('veste', 'femme', { manche: 'droite' }, 'flanelle'), /Fermer le dessous de bras/);
   assert.match(dire('manteau', 'femme', { col: 'capuche', poches: 'sans' }, 'lainage'), /capuche prise entre/);
+});
+
+test('chemise : l’empiècement réunit le haut du dos et une bande du devant', () => {
+  const somme = (l, nom) => l.flatMap((q) => q.bords).filter((b) => b.nom === nom).reduce((s, b) => s + longueur(b.pts), 0), surface = (l) => l.reduce((s, q) => s + Math.abs(aire(q.couture)), 0);
+  for (const genre of ['femme', 'homme']) for (const plus of [{}, { aisancePoitrine: 4 }, { col: 'sans', formeEncolure: 'v', decolleteDevant: 12 }, { retouches: { dosRond: 1.5 } }]) for (const t of GENRES[genre].tailles) {
+    const o = de('chemise', genre, t, plus), r = tracer(o), uni = tracer({ ...o, empiecement: 'sans' }), nom = `${genre} ${t} ${JSON.stringify(plus)}`;
+    verifier(r, nom);
+    assert.ok(r.empiecement?.avance, nom);
+    const corps = (j) => j.pieces.filter((q) => /^(corsage-|empiecement)/.test(q.id)), y = r.pieces.find((q) => q.id === 'empiecement');
+    assert.equal(y.fois, 2);
+    assert.ok(!corps(r).filter((q) => q !== y).some((q) => q.bords.some((b) => b.nom === 'epaule')), `${nom} : plus de couture d’épaule`);
+    for (const b of ['encolure', 'emmanchure']) assert.ok(Math.abs(somme(corps(r), b) - somme(corps(uni), b)) < 0.05, `${nom} : ${b} de même longueur`);
+    assert.ok(Math.abs(surface(corps(r)) - surface(corps(uni))) < 0.5, `${nom} : rien ne se perd`);
+    const [f, d] = ['corsage-devant', 'corsage-dos'].map((id) => somme([r.pieces.find((q) => q.id === id)], 'decoupe')), l = y.bords.filter((b) => b.nom === 'decoupe').map((b) => longueur(b.pts));
+    assert.ok(Math.abs(l[0] - f) < 0.02 && Math.abs(l[1] - d) < 0.02, `${nom} : coutures de même longueur`);
+    for (const p of [...y.droitFil, y.texte]) assert.ok(dedans(p, y.couture), `${nom} : repères dans la pièce`);
+  }
+});
+
+test('chemise à empiècement : une découpe depuis l’épaule part de l’empiècement, une pince à l’épaule le laisse à sa place', () => {
+  const o = de('chemise', 'femme', 40), libre = (l) => tracer({ ...o, libre: { points: [], pinces: [], decoupes: [], ...l } }), q = tracer(o).dessin.find((d) => d.zone === 'long' && !d.dos);
+  const m = modelesDecoupe(q, tracer(o).params).find((v) => v.cle === 'princesse');
+  const r = libre({ decoupes: [m.decoupe] });
+  assert.ok(r.decoupes[0]); verifier(r, 'découpe sous empiècement');
+  assert.equal(r.pieces.filter((d) => d.id.startsWith('corsage-devant')).length, 2);
+  const s = libre({ pinces: [m.pince] });
+  assert.equal(s.empiecement.avance, false); verifier(s, 'pince à l’épaule');
+  assert.ok(s.pieces.some((d) => d.id === 'empiecement'));
+});
+
+test('bas arrondi et bas en pointes : côtés égaux, ourlet étroit, tombé en 3D', () => {
+  for (const [v, pan] of [['chemise', 'arrondi'], ['gilet', 'pointes']]) {
+    for (const genre of v === 'gilet' ? ['homme'] : ['femme', 'homme']) for (const t of GENRES[genre].tailles) for (const plus of [{}, { longueur: 45 }, { longueur: 21 }, { evasement: 20 }]) {
+      const r = tracer(de(v, genre, t, plus)), droit = tracer(de(v, genre, t, { ...plus, pan: 'droit' })), nom = `${v} ${genre} ${t} ${JSON.stringify(plus)}`, bas = (j, dos) => Math.max(...j.demis.find((q) => q.dos === dos).ourlet.map((p) => p[1])), cote = (j) => j.demis[0].ourlet.at(-1)[1];
+      assert.equal(r.params.pan, pan); assert.ok(r.params.ourlet <= 1); verifier(r, nom);
+      if (pan === 'pointes') assert.ok(bas(r, false) > bas(droit, false) + 5, nom);
+      else assert.ok(plus.longueur === 21 || cote(r) < cote(droit) - 3, nom);
+    }
+    verifierTombe(de(v, 'homme', 50), v === 'gilet' ? 'tweed' : 'oxford');
+  }
+  assert.equal(nettoyer({ vetement: 'chemise', pan: 'pointes' }).pan, 'droit');
+  assert.equal(nettoyer({ vetement: 'robe', pan: 'arrondi', empiecement: 'epaules' }).pan, 'droit');
+  assert.equal(nettoyer({ vetement: 'chemise' }).empiecement, 'sans'); // un modèle déjà enregistré ne change pas
 });

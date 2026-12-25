@@ -196,9 +196,9 @@ function montrerRetouches() {
   $('sans-retouches').hidden = !n && !ailleurs;
   const dessine = !vide(etat.libre);
   $('a-avant').hidden = !n && !dessine; $('a-avant').lastChild.textContent = dessine ? 'Tracé d’origine' : 'Tracé avant retouches';
-  const perdu = patron.dessin.some((q) => q.refus), sans = patron.decoupes.filter((d) => !d).length;
-  $('a-refus').hidden = !perdu && !sans;
-  $('a-refus').textContent = perdu ? 'Avec ces réglages, le dessin libre ne tient plus sur une pièce : elle garde son tracé d’origine.' : 'Une découpe ne tient plus avec ces réglages : elle est laissée de côté.';
+  const perdu = patron.dessin.some((q) => q.refus), sans = patron.decoupes.filter((d) => !d).length, uni = patron.empiecement === null;
+  $('a-refus').hidden = !perdu && !sans && !uni;
+  $('a-refus').textContent = perdu ? 'Avec ces réglages, le dessin libre ne tient plus sur une pièce : elle garde son tracé d’origine.' : uni ? 'L’empiècement ne tient pas avec ces réglages : le dos reste d’une pièce.' : 'Une découpe ne tient plus avec ces réglages : elle est laissée de côté.';
 }
 
 /** Tailles imprimées ensemble : celle de la personne y est toujours. */

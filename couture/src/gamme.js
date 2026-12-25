@@ -103,15 +103,18 @@ function etapesDe(patron, tissu) {
   const sacs = () => dire('Placer les sacs de poche', `Piquer chaque sac sur une marge de côté, endroit contre endroit, le haut du sac à ${PLACE_SAC} cm sous la taille. Au moment de fermer les côtés, laisser ouvert entre les crans et piquer le tour des sacs.`);
   if (long && p.poches === 'couture') sacs();
   if (long && !auPli(p, true)) dire('Fermer le milieu dos', parTete(p) ? `Du cran jusqu’à l’ourlet. Au-dessus, sur ${FENTE_COU} cm, replier et surpiquer les bords.` : `Du cran des hanches ${p.fente ? 'au cran de fente' : 'à l’ourlet'}. Le haut attend la fermeture.`);
+  const dos2 = patron.empiecement;
+  if (dos2) dire('Monter l’empiècement', `Prendre le bas du dos entre les deux empiècements, endroit contre endroit, et piquer à ${mg}. Rabattre vers le haut et surpiquer.${dos2.avance ? ' Piquer l’empiècement intérieur sur les devants, puis rabattre celui du dessus, rentré à la marge, et le surpiquer : toutes les coutures sont enfermées.' : ''}`);
   if (!jupe) {
-    dire(`Fermer les épaules et les côtés${long ? '' : ' du corsage'}`, `Endroit contre endroit, à ${mg}. Ouvrir les coutures au fer.`);
+    if (dos2?.avance) dire('Fermer les côtés', `Endroit contre endroit, à ${mg}. Ouvrir les coutures au fer.`);
+    else dire(`Fermer les épaules et les côtés${long ? '' : ' du corsage'}`, `Endroit contre endroit, à ${mg}. Ouvrir les coutures au fer.`);
     if (p.col === 'claudine') dire('Monter le col', `Assembler dessus et dessous sur le bord extérieur à 0,7 cm, cranter, retourner, repasser. Bâtir le col sur l’endroit de l’encolure, ${auPli(p, true) ? 'milieu dos sur milieu dos' : 'les deux moitiés se rejoignent au milieu devant'}.`);
     if (!(devant && p.manche !== 'sans') && !colDebout(p)) dire(manches ? 'Finir l’encolure' : 'Finir l’encolure et les emmanchures', 'Poser le biais endroit contre endroit, cranter les arrondis, retourner sur l’envers et surpiquer.');
     if (manches) {
       const b = p.manche === 'ballon';
       if (p.manche === 'poignet') dire('Préparer le bas des manches', 'Ouvrir une fente de 10 cm côté dos et la border d’une bande de biais ou d’une patte.');
       dire(b ? 'Froncer et fermer les manches' : 'Fermer les manches', b ? 'Passer deux fils de fronce sur la tête, entre les crans, et deux sur le bas. Fermer le dessous.' : 'Soutenir la tête avec un fil de fronce entre les crans, sans faire de plis. Fermer le dessous de bras.');
-      dire('Monter les manches', 'Cran du haut sur l’épaule, un cran devant, deux crans dos, coutures de dessous l’une sur l’autre. Répartir l’ampleur et piquer côté manche.');
+      dire('Monter les manches', (dos2?.avance ? 'Cran du haut sur le cran d’épaule de l’empiècement' : 'Cran du haut sur l’épaule') + ', un cran devant, deux crans dos, coutures de dessous l’une sur l’autre. Répartir l’ampleur et piquer côté manche.');
       if (b) dire('Poser les bracelets', 'Fermer chaque bracelet en rond, resserrer le bas de la manche dessus, piquer, plier en deux et rabattre à l’intérieur.');
       if (p.manche === 'poignet') dire('Poser les poignets', 'Entoiler, plier endroit contre endroit et fermer les bouts, retourner. Froncer ou plisser le bas de la manche à la largeur du poignet, piquer, rabattre l’intérieur et surpiquer.');
     }
@@ -139,7 +142,7 @@ function etapesDe(patron, tissu) {
   if (jupe) dire('Finir la ceinture', 'Plier sur la ligne, fermer les bouts, rabattre l’intérieur à la main ou dans le sillon. Poser le bouton ou l’agrafe.');
   if (devant) dire('Boutonnières et boutons', `${patron.boutons.length} boutonnières verticales au milieu de la patte ${homme ? 'gauche' : 'droite'}, environ tous les ${court(p.vetement) ? '8' : '9'} cm. Un bouton tombe à la taille.${colDebout(p) ? ' Une boutonnière horizontale au pied de col.' : ''}${p.manche === 'poignet' ? ' Une à chaque poignet.' : ''}`);
   if (p.fente) dire('Finir la fente', 'Replier les bords de 4 cm, les fixer, et renforcer le haut par quelques points.');
-  dire(manches && !poignets(p) ? 'Faire les ourlets' : 'Faire l’ourlet', `Laisser pendre une nuit${p.evasement > 20 && p.bas !== 'fronce' ? ', indispensable ici car le biais s’allonge' : ''}. Égaliser, replier ${fmt(p.volant ? Math.min(2, p.ourlet) : p.ourlet)} cm et coudre.${manches && !poignets(p) ? ' Aux manches, replier 2,5 cm.' : ''}`);
+  dire(manches && !poignets(p) ? 'Faire les ourlets' : 'Faire l’ourlet', p.pan !== 'droit' ? `Égaliser le bas, puis ${p.pan === 'arrondi' ? 'passer un fil de fronce à 0,5 cm du bord dans les arrondis pour les résorber, replier deux fois 0,5 cm au fer et surpiquer.' : 'cranter l’angle des pointes, replier 1 cm et coudre à la main ou surpiquer.'}${manches && !poignets(p) ? ' Aux manches, replier 2,5 cm.' : ''}` : `Laisser pendre une nuit${p.evasement > 20 && p.bas !== 'fronce' ? ', indispensable ici car le biais s’allonge' : ''}. Égaliser, replier ${fmt(p.volant ? Math.min(2, p.ourlet) : p.ourlet)} cm et coudre.${manches && !poignets(p) ? ' Aux manches, replier 2,5 cm.' : ''}`);
   return e;
 }
 

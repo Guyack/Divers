@@ -1,6 +1,6 @@
 // Édition libre : points déplacés, pinces pivotées et découpes, notés comme des écarts au tracé.
 // Une mesure changée retrace donc le vêtement et garde ce qu'on y a dessiné.
-import { aire, appliquer, boite, dist, lerp, longueur, pivot, pointA, unitaire } from './geom.js';
+import { aire, appliquer, boite, croiser, decaler, dist, lerp, longueur, pivot, pointA, unitaire } from './geom.js';
 import { chapeau, contourCoupe, enBas, fmt, maille, manteau } from './jupe.js';
 import { zonesDe } from './pincer.js';
 
@@ -396,7 +396,7 @@ export function remede(e, demis) {
 
 // ---- Découpes ----
 
-const dedans = (p, c) => { let r = false; for (let i = 0, j = c.length - 1; i < c.length; j = i++) if (c[i][1] > p[1] !== c[j][1] > p[1] && p[0] < ((c[j][0] - c[i][0]) * (p[1] - c[i][1])) / (c[j][1] - c[i][1]) + c[i][0]) r = !r; return r; };
+export const dedans = (p, c) => { let r = false; for (let i = 0, j = c.length - 1; i < c.length; j = i++) if (c[i][1] > p[1] !== c[j][1] > p[1] && p[0] < ((c[j][0] - c[i][0]) * (p[1] - c[i][1])) / (c[j][1] - c[i][1]) + c[i][0]) r = !r; return r; };
 const coupent = (a, b, c, d) => { const o = (u, v, w) => (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
 const PRISE_PINCE = 1.2; // une découpe qui arrive si près d'une pince passe par elle
 
@@ -415,7 +415,7 @@ export function ligneDecoupe(q, d) {
 }
 
 /** Coupe une pièce en deux le long d'une ligne ; null si la ligne n'y tient pas. */
-function trancher(piece, q, g, p) {
+export function trancher(piece, q, g, p) {
   let { pts } = g;
   const bouts = [g.a, g.b].map((e) => ({ ...e }));
   // Le milieu de la pièce n'est pas toujours celui du corps : patte ou croisure.
@@ -435,6 +435,19 @@ function trancher(piece, q, g, p) {
     const o = [e.pince.A, e.pince.B].map(proche);
     return o.every((v) => v.d < 0.06) && o[0].i === o[1].i ? o : null;
   };
+  // Un bout tombe hors de la pièce quand un empiècement en a pris le haut : la ligne part alors de cette couture.
+  const net0 = piece.couture;
+  bouts.forEach((e, k) => {
+    if (e.pince || attache(e) || dedans(e.X, net0)) return;
+    const l = k ? [...pts].reverse() : pts;
+    for (let i = 1; i < l.length; i++) for (let j = 0; j < net0.length; j++) {
+      const u = net0[j], v = net0[(j + 1) % net0.length];
+      if (!coupent(l[i - 1], l[i], u, v)) continue;
+      const X = croiser(u, unitaire(u, v), l[i - 1], unitaire(l[i - 1], l[i])), r = [X, ...l.slice(i)];
+      e.X = X; pts = k ? r.reverse() : r;
+      return;
+    }
+  });
   const at = bouts.map(attache);
   if (at.some((o) => !o)) return null;
   const rang = (o) => o.i * 1e4 + o.s, retourne = rang(at[0][0]) > rang(at[1][0]);
@@ -463,7 +476,7 @@ function trancher(piece, q, g, p) {
   const listes = [[...entre(a[1], b[0]), { nom: 'decoupe', pts: dA, marge: p.marge }], [...entre(b[1], a[0]), { nom: 'decoupe', pts: dB, marge: p.marge }]];
   const bx = boite(dA), travers = bx.l > bx.h, prises = [ea.pince?.cle, eb.pince?.cle];
   const centre = (l) => { const c = l.flatMap((o) => o.pts), o = boite(c); return travers ? (o.y0 + o.y1) / 2 : (o.x0 + o.x1) / 2; }, premier = centre(listes[0]) < centre(listes[1]);
-  return listes.map((bords, i) => {
+  const morceaux = listes.map((bords, i) => {
     const couture = bords.flatMap((o) => o.pts), manche = q.zone === 'manche', nom = (i === 0) === premier ? (travers ? 'haut' : manche ? 'dos' : 'milieu') : travers ? 'bas' : manche ? 'devant' : 'côté';
     if (Math.abs(aire(couture)) < 25) return null;
     const sur = (v) => couture.some((u, k) => { const w = couture[(k + 1) % couture.length], l = dist(u, w), f = l ? borne(((v[0] - u[0]) * (w[0] - u[0]) + (v[1] - u[1]) * (w[1] - u[1])) / l / l, 0, 1) : 0; return dist(v, lerp(u, w, f)) < 0.08; });
@@ -477,7 +490,55 @@ function trancher(piece, q, g, p) {
       ...(place < 15 && h > 16 ? { vertical: true, texte: [fil[0][0] + 1.4, fil[1][1] - 0.5] } : { texte: [fil[0][0] + 1.2, debout], petit: place < 15 }),
     };
   });
+  return morceaux.every(Boolean) ? Object.assign(morceaux, { pts }) : null;
 }
+
+const AVANCEE = 3; // la couture d'épaule d'une chemise passe devant, de tant de cm
+
+/** Empiècement de chemise : le haut du dos, prolongé par une bande prise au devant. Rend ses coutures, ou null s'il ne tient pas. */
+export function appliquerEmpiecement(pieces, devant, dos, p) {
+  const rang = (id) => pieces.findIndex((q) => q.id === id), D = pieces[rang('corsage-dos')], F = pieces[rang('corsage-devant')], pts = (q, nom) => de(q, nom).segs.flat();
+  const ligne = (a, b) => { const n = Math.max(6, Math.ceil(dist(a, b) / 1.5)); return Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n)); };
+  const separer = (piece, q, bords, voie, haut) => {
+    const r = trancher(piece, q, { a: { bord: bords[0], X: voie[0] }, b: { bord: bords[1], X: voie.at(-1) }, pts: voie }, p), k = r?.findIndex((o) => o.bords.some((b) => b.nom === 'epaule'));
+    if (!r || k < 0 || r[1 - k].bords.some((b) => b.nom === 'epaule') || !['encolure', 'emmanchure'].every((n) => r[k].bords.some((b) => b.nom === n))) return null;
+    return { haut: r[k], reste: { ...r[1 - k], id: piece.id, titre: piece.titre, consigne: piece.consigne, etroit: piece.etroit, sobre: false, vertical: false, petit: false, ...([piece.texte, ...piece.droitFil].every((v) => dedans(v, r[1 - k].couture)) ? { texte: piece.texte, droitFil: piece.droitFil } : {}) }, pts: r.pts };
+  };
+  // Dos : une ligne droite, un peu plus haut que le milieu de l'emmanchure, et toujours sous l'encolure.
+  const em = pts(dos, 'emmanchure'), y = Math.max(em[0][1] + (em.at(-1)[1] - em[0][1]) * 0.38, dos.bords[0].segs[0][0][1] + 4), i = em.findIndex((v) => v[1] >= y);
+  if (i < 1 || y > em.at(-1)[1] - 3) return null;
+  const X = lerp(em[i - 1], em[i], (y - em[i - 1][1]) / (em[i][1] - em[i - 1][1] || 1)), B = separer(D, dos, ['milieu', 'emmanchure'], ligne([0, y], X));
+  if (!B) return null;
+  // Devant : parallèle à l'épaule, de l'encolure à l'emmanchure. Une pince à l'épaule l'en empêche.
+  let A = null;
+  const ep = de(devant, 'epaule');
+  if (ep.segs.length === 1 && de(dos, 'epaule').segs.length === 1) {
+    const l = decaler(ep.segs[0], -AVANCEE), a = l[0], z = l.at(-1), u = unitaire(l[1], a), v = unitaire(l.at(-2), z), touche = (c, P, d) => {
+      let best = null;
+      for (let k = 1; k < c.length; k++) { const Q = croiser(c[k - 1], unitaire(c[k - 1], c[k]), P, d), s = dist(c[k - 1], c[k]); if (Q && dist(Q, c[k - 1]) <= s + 1e-6 && dist(Q, c[k]) <= s + 1e-6 && (!best || dist(Q, P) < dist(best, P))) best = Q; }
+      return best && dist(best, P) < 4 ? best : null;
+    }, G = touche(pts(devant, 'encolure'), a, u), H = touche(pts(devant, 'emmanchure'), z, v);
+    if (G && H) A = separer(F, devant, ['encolure', 'emmanchure'], ligne(G, H));
+  }
+  const nom = (q, n) => q.bords.find((b) => b.nom === n), net = (l) => l.filter((v, k, t) => !k || dist(v, t[k - 1]) > 1e-4);
+  let { bords } = B.haut;
+  if (A) {
+    // La bande du devant se retourne autour de l'épaule et prolonge le dos.
+    const eD = nom(B.haut, 'epaule').pts, eF = nom(A.haut, 'epaule').pts, uD = unitaire(eD[0], eD.at(-1)), uF = unitaire(eF[0], eF.at(-1));
+    const poser = (l) => l.map((q) => { const w = [q[0] - eF[0][0], q[1] - eF[0][1]], s = w[0] * uF[0] + w[1] * uF[1], t = w[0] * uF[1] - w[1] * uF[0]; return [eD[0][0] + uD[0] * s - uD[1] * t, eD[0][1] + uD[1] * s + uD[0] * t]; }).reverse();
+    const joint = (n, avant) => ({ ...nom(B.haut, n), pts: net(avant ? [...poser(nom(A.haut, n).pts), ...nom(B.haut, n).pts] : [...nom(B.haut, n).pts, ...poser(nom(A.haut, n).pts)]) });
+    bords = [joint('encolure', false), { nom: 'decoupe', pts: poser(nom(A.haut, 'decoupe').pts), marge: p.marge }, joint('emmanchure', true), nom(B.haut, 'decoupe'), nom(B.haut, 'milieu')];
+  }
+  const couture = bords.flatMap((b) => b.pts), cran = (q, d, double) => ({ p: q, d, l: Math.max(0.5, p.marge), double }), e = nom(B.haut, 'epaule').pts, w = unitaire(e[0], e.at(-1)), haut = dos.bords[0].segs[0][0][1];
+  const c = nom(B.haut, 'decoupe').pts, milieu = pointA(c, longueur(c) / 2), fin = c.reduce((m, v) => Math.max(m, v[1]), -Infinity);
+  const crans = [...B.haut.crans.filter((k) => dist(k.p, milieu) > 1), cran(milieu, [0, 1], true), ...(A ? [cran(e[0], [-w[0], -w[1]]), cran(e.at(-1), w), ...(() => { const s = bords[1].pts, m = pointA(s, longueur(s) / 2), n = pointA(s, longueur(s) / 2 + 0.2), u = unitaire(m, n); return [cran(m, [u[1], -u[0]])]; })()] : [])];
+  const piece = { ...B.haut, id: 'empiecement', titre: 'Empiècement', consigne: 'Couper 2 fois au pli', fois: 2, bords, couture, coupe: contourCoupe(bords), crans, notes: A ? ['Crans : couture d’épaule'] : [], pli: [[0, haut + 1.2], [0, fin - 1.2]], droitFil: [[3, haut + 1.5], [3, fin - 1]], texte: [4.2, haut + 3.2], vertical: false, petit: false, etroit: true, sobre: true };
+  pieces[rang('corsage-dos')] = B.reste;
+  if (A) pieces[rang('corsage-devant')] = A.reste;
+  pieces.splice(rang('corsage-dos') + 1, 0, piece);
+  return { avance: !!A, lignes: [{ zone: 'long', dos: true, pts: B.pts }, ...(A ? [{ zone: 'long', dos: false, pts: A.pts }] : [])] };
+}
+
 /** Largeur libre à droite d'un point, jusqu'au contour. */
 function placeA(c, [x, y]) {
   const xs = c.flatMap((u, k) => { const v = c[(k + 1) % c.length]; return u[1] > y !== v[1] > y ? [u[0] + ((v[0] - u[0]) * (y - u[1])) / (v[1] - u[1])] : []; }).filter((v) => v > x);
@@ -505,7 +566,7 @@ export function appliquerDecoupes(pieces, demis, p, liste) {
     for (let i = 0; i < pieces.length; i++) {
       if (pieces[i].id.split('~')[0] !== id) continue;
       const r = trancher(pieces[i], q, g, p);
-      if (r?.every(Boolean)) { pieces.splice(i, 1, ...r); return { ...d, ...g }; }
+      if (r) { pieces.splice(i, 1, ...r); return { ...d, ...g, pts: r.pts }; }
     }
     return null;
   });
@@ -536,7 +597,7 @@ export function modelesDecoupe(q, p) {
   }
   if (q.zone === 'corsage' || q.zone === 'long') {
     const poitrine = pincesDe(q).find((d) => d.cle === 'cote.0'), taille = pincesDe(q).find((d) => d.bord === 'taille'), bas = q.zone === 'long' ? 'ourlet' : 'taille';
-    barre('empiecement', 'Empiècement', 'emmanchure', q.tip[1] + (q.P[1] - q.tip[1]) * (q.dos ? 0.4 : 0.35));
+    if (!q.dos || p.empiecement !== 'epaules') barre('empiecement', 'Empiècement', 'emmanchure', q.tip[1] + (q.P[1] - q.tip[1]) * (q.dos ? 0.4 : 0.35));
     if (!manteau(p)) l.push({ cle: 'princesse', nom: 'Depuis l’épaule', decoupe: { ...o, a: { bord: 'epaule', t: 0.5 }, b: { bord: bas, t: taille?.t ?? 0.55 }, dx: q.zone === 'long' ? -0.6 : 0 }, ...(poitrine ? { pince: { zone: q.zone, dos: q.dos, de: 'cote', i: 0, bord: 'epaule', t: 0.5, dl: 0 } } : {}) });
     l.push({ cle: 'arrondie', nom: 'Depuis l’emmanchure', decoupe: { ...o, a: { bord: 'emmanchure', t: 0.55 }, b: { bord: bas, t: taille?.t ?? 0.55 }, dx: poitrine ? 0 : q.zone === 'long' ? -2 : -1, dy: poitrine ? 0 : -2 }, ...(poitrine ? { pince: { zone: q.zone, dos: q.dos, de: 'cote', i: 0, bord: 'emmanchure', t: 0.55, dl: 0 } } : {}) });
     if (q.zone === 'long') barre('taille', 'À la taille', 'cote', 0);

@@ -145,7 +145,7 @@ export function creerVue(conteneur) {
         // Ce que le col et les épaisseurs posées dessus laissent dans l'ombre.
         const fils = pc.nom === 'corsage' && patron.col?.tailleur?.[pc.dos ? 'dos' : 'devant'], ombres = manteau(p) ? maille.ajouts.filter((a) => a.pc === pc).map((a) => a.bord) : [];
         if (fils) ombres.push([...fils.map((f) => f.b), ...(pc.dos ? [] : [fils.at(-1).a])]);
-        z = { ...b, ombres, contour: contour.length > 2 ? contour : pc.pts, coutures: [...pc.lignes.map(lire), ...cotes(pc, b, patron.params), ...patron.decoupes.filter((o) => o && (o.zone === 'long' ? 'corsage' : o.zone) === pc.nom && o.dos === !!pc.dos).map((o) => o.pts)], piqures };
+        z = { ...b, ombres, contour: contour.length > 2 ? contour : pc.pts, coutures: [...pc.lignes.filter((l) => l.nom !== 'epaule' || !patron.empiecement?.avance).map(lire), ...cotes(pc, b, patron.params), ...[...patron.decoupes, ...(patron.empiecement?.lignes ?? [])].filter((o) => o && (o.zone === 'long' ? 'corsage' : o.zone) === pc.nom && o.dos === !!pc.dos).map((o) => o.pts)], piqures };
         zones.push(z); par.set(cle, z);
       }
       pc.zone = z;

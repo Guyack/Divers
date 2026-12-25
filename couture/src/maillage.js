@@ -30,6 +30,11 @@ function trianguler(contour, pas, trous = []) {
 }
 
 /** Répartit des points sur [0, 1] en gardant les repères imposés (pinces, angles). */
+/** Fraction où un ourlet en pointe est au plus bas : la maille doit y avoir un sommet. */
+function creuxBas(b) {
+  const s = b.segs.flat(), i = s.reduce((m, v, k) => (v[1] > s[m][1] ? k : m), 0);
+  return longueur(s.slice(0, i + 1)) / longueur(s);
+}
 function graduer(reperes, l, pas) {
   const r = [...new Set([0, ...reperes, 1].map((v) => +v.toFixed(6)))].sort((a, b) => a - b), out = [0];
   for (let i = 1; i < r.length; i++) {
@@ -170,7 +175,7 @@ export function mailler(patron, corps, pas = 2) {
   const corsage = longs.length ? longs : [demi('corsage', false), demi('corsage', true)];
   const volants = [demi('volant', false), demi('volant', true)], lBas = patron.lBas, bas = jupe.length ? jupe : longs;
   // Un bord froncé ou soutenu garde les mêmes proportions que le bord qui le reçoit.
-  const ourlets = [0, 1].map((k) => graduer([], longueurBord(bordDe(bas[k], 'ourlet')) * (volants[k]?.fronce ?? 1), pas));
+  const ourlets = [0, 1].map((k) => graduer(p.pan === 'pointes' && !k ? [creuxBas(bordDe(bas[k], 'ourlet'))] : [], longueurBord(bordDe(bas[k], 'ourlet')) * (volants[k]?.fronce ?? 1), pas));
   /** Repères des deux côtés d'une couture : chaque pince y trouve un point en face. */
   const enFace = (l, nom) => l.flatMap((q) => reperes(bordDe(q, nom)));
   const cote = graduer(jupe[0] ? [] : enFace(longs, 'cote'), longueurBord(bordDe(bas[0], 'cote')), pas);

@@ -70,7 +70,8 @@ function demi(p, dos, tailleCible, cotes, bas) {
   const plafond = P[1] + 7; // le décolleté s'arrête avant la pointe des pinces
   let yMilieu = Math.min(plafond, dos ? -p.longueurDos - r.dosRond + p.decolleteDos : bateau ? haut[1] + 2.5 + p.decolleteDevant : -base + p.encolure / 6 + (p.formeEncolure === 'coeur' ? -0.5 : colDebout(p) ? 0.8 : 1.5) + p.decolleteDevant);
   // Sans couture de taille, le côté se cintre doucement et garde de l'aisance.
-  const xs = bas ? P[0] - Math.max(-6, Math.min(sansPince(p) && p.vetement !== 'gilet' ? 0.8 : 2.8, (B - (p.taille + 6) / 4) * 0.6)) : Math.max(tailleCible, P[0] - (P[0] - tailleCible) * 0.38);
+  let xs = bas ? P[0] - Math.max(-6, Math.min(sansPince(p) && p.vetement !== 'gilet' ? 0.8 : 2.8, (B - (p.taille + 6) / 4) * 0.6)) : Math.max(tailleCible, P[0] - (P[0] - tailleCible) * 0.38);
+  if (!bas && xs - tailleCible < 0.6) xs = tailleCible; // trop peu pour une pince : le côté prend tout
 
   // Encolure qui bâille : le haut du devant pivote autour de la poitrine, la pince de côté absorbe le reste.
   let Bp, monte = 0, dirE = dE;
@@ -126,6 +127,17 @@ function demi(p, dos, tailleCible, cotes, bas) {
   return { zone: 'corsage', dos, bords, base, P, S, tip, haut, yMilieu, longTaille: t.segs.reduce((s, q) => s + longueur(q), 0), poitrine };
 }
 
+/** Bas de chemise : plat au milieu, il remonte en S et arrive d'équerre sur le côté. */
+function liquette(E, L, dir) {
+  const [x, y] = E, r = L - y;
+  return courbeTangente([{ p: E, t: [-dir[1], dir[0]] }, { p: [x * 0.6, L - r * 0.45], t: unitaire([0, 0], [-x * 0.5, r * 1.1]) }, { p: [x * 0.18, L], t: [-1, 0] }, { p: [0, L], t: [-1, 0] }], 16);
+}
+/** Bas de gilet : une pointe de chaque côté du boutonnage. */
+function pointe([x, y], L) {
+  const T = [Math.min(6.5, x * 0.28), L + 6], n = 14, droite = (a, b) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
+  return [...droite([x, y], T), ...droite(T, [0, L]).slice(1)];
+}
+
 /** Continue le côté de la taille à l'ourlet ; `total` impose la longueur du côté pour qu'il s'assemble. */
 function prolonger(q, p, total) {
   const { bords, S, P, dos } = q, cote = bords.at(-1), a = rad(p.evasement), L = p.longueur, hh = p.hautHanches;
@@ -137,10 +149,14 @@ function prolonger(q, p, total) {
   // L'ourlet remonte un peu au côté pour tomber d'aplomb et rester lisse à la couture.
   let l = L - hh;
   for (let i = 0; i < 6; i++) l = Math.max(0.5, (L - hh - Math.min(((hanche[0] + dir[0] * l) * Math.tan(a)) / 2, (L - hh) * (1 - dir[1]) + 2)) / dir[1]);
+  if (p.pan === 'arrondi') l = Math.max(Math.min(3, l), l - 7); // une liquette remonte sur les côtés, sans atteindre les hanches
   if (total) l = Math.max(0.3, total - avant);
   const E = [hanche[0] + dir[0] * l, hanche[1] + dir[1] * l];
   cote.segs[cote.segs.length - 1] = [...courbe, E];
-  const pied = [0, L - (dos ? p.fente : 0)], ourlet = courbeTangente([{ p: E, t: unitaire([0, 0], [-1, (2 * (L - E[1])) / E[0]]) }, { p: [0, L], t: [-1, 0] }], 24);
+  const pied = [0, L - (dos ? p.fente : 0)];
+  let ourlet = courbeTangente([{ p: E, t: unitaire([0, 0], [-1, (2 * (L - E[1])) / E[0]]) }, { p: [0, L], t: [-1, 0] }], 24);
+  if (p.pan === 'arrondi') ourlet = liquette(E, L, dir);
+  if (p.pan === 'pointes' && !dos) ourlet = pointe(E, L);
   bords.push({ nom: 'ourlet', segs: [ourlet] });
   if (dos && p.fente) bords.push({ nom: 'fente', segs: [[[0, L], pied]] });
   bords.push({ nom: 'milieu', segs: [[pied, [0, q.yMilieu]]] });
@@ -151,7 +167,8 @@ function piece(q, p) {
   const cousu = p.volant || bordCote(p), marges = { encolure: p.marge, epaule: p.marge, emmanchure: p.marge, cote: p.marge, taille: p.marge, ourlet: cousu ? p.marge : p.ourlet, fente: 4, milieu: margeMilieu(p, q.dos) };
   const long = q.zone === 'long';
   let plats = q.bords.map((b) => ({
-    nom: b.nom, ourlet: b.nom === 'ourlet' && !cousu, marge: marges[b.nom],
+    nom: b.nom, ourlet: b.nom === 'ourlet' && !cousu && (p.pan !== 'pointes' || q.dos), // une pointe n'a pas de rentré en miroir
+    marge: marges[b.nom],
     pts: b.segs.flatMap((s, i) => (b.pinces?.[i] ? [...s, b.pinces[i].cap] : s)).filter((v, i, t) => !i || dist(v, t[i - 1]) > 1e-6),
   }));
   if (!q.dos && p.ouverture === 'devant') plats = manteau(p) ? bordsDevant(plats, q, p) : rogner(plats);
@@ -163,7 +180,7 @@ function piece(q, p) {
   const notes = q.dos && !auPli(p, true) && !manteau(p) && p.vetement !== 'top' ? [`Zip au milieu dos${long ? ', jusqu’au cran' : ''}`] : [];
   if (q.dos && p.vetement === 'top' && !auPli(p, true)) { notes.push(`Laisser ouvert jusqu’au cran (${FENTE_COU} cm)`); crans.push({ p: [0, q.yMilieu + FENTE_COU], d: [-1, 0], l: p.margeDos }); }
   if (long) {
-    if (q.hancheCote[1] < p.longueur - 3) crans.push({ p: q.hancheCote, d: [q.dirCote[1], -q.dirCote[0]], l: Math.max(0.5, p.marge), double: q.dos });
+    if (q.hancheCote[1] < p.longueur - 3 && dist(q.hancheCote, q.ourlet.at(-1)) > 1.5) crans.push({ p: q.hancheCote, d: [q.dirCote[1], -q.dirCote[0]], l: Math.max(0.5, p.marge), double: q.dos });
     if (q.dos && !auPli(p, true) && !court(p.vetement)) for (const y of [...(manteau(p) ? [] : [p.hautHanches]), ...(p.fente ? [p.longueur - p.fente] : [])]) crans.push({ p: [0, y], d: [-1, 0], l: p.margeDos });
     if (q.dos && p.fente) notes.push(`Fente : ${fmt(p.fente)} cm depuis l'ourlet`);
   }
@@ -186,7 +203,11 @@ const biais = (p, a, b) => 2 * [a, b].reduce((s, q) => s + lg(q, 'encolure') + (
 /** Devant et dos d'un seul tenant, sans couture de taille. */
 export function tracerLong(p) {
   if (manteau(p)) p = parDessus(p);
-  const essai = demi(p, true, 0), dos = demi(p, true, 0, undefined, {}), devant = demi(p, false, 0, dist(essai.P, dos.S), { total: dos.total });
+  const essai = demi(p, true, 0);
+  let dos = demi(p, true, 0, undefined, {});
+  const devant = demi(p, false, 0, dist(essai.P, dos.S), { total: dos.total });
+  // Très court, le côté devant peut dépasser celui du dos : c'est alors le dos qui le suit.
+  if (devant.total > dos.total + 0.05) dos = demi(p, true, 0, undefined, { total: devant.total });
   modifier([devant, dos], p);
   if (devant.revers) devant.revers = dessinerRevers(devant.revers, p);
   return { devant, dos, pieces: [piece(devant, p), piece(dos, p)], tourPoitrine: p.poitrine + p.aisancePoitrine, biais: biais(p, devant, dos), tourBas: 2 * (longueur(devant.ourlet) + longueur(dos.ourlet)) };
