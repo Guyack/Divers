@@ -1,6 +1,7 @@
 // Manteau : croisure, col à revers, parementures, doublure et boutonnage.
 // Le devant est tracé comme les autres ; tout ce qui dépasse du milieu devant est ajouté ici, vers les x négatifs.
-import { aire, bezier, croiser, decaler, dist, lerp, longueur, pointA, reechantillonner, refleter, unitaire } from './geom.js';
+import { aire, bezier, croiser, decaler, dist, lerp, longueur, pointA, reechantillonner, refleter, rogner, unitaire } from './geom.js';
+import { dessinerForme, releve } from './details.js';
 import { fmt } from './jupe.js';
 
 /** Largeur qui dépasse du milieu devant, de chaque côté. */
@@ -33,25 +34,24 @@ export function tracerRevers(p, H, dE) {
   return { c, yb, y0, B, C, K, H, u, vu: { bord, N, Q, T }, plat: { bord: bord.map(miroir), N: Np, Q: miroir(Q), T: miroir(T) } };
 }
 
+/** Revers dessiné à la main : bord et pointe bougent, la cassure et le départ du col restent. */
+export function dessinerRevers(r, p) {
+  const { bord, N, Q } = r.plat, miroir = (P) => { const v = refleter([P[0] - r.B[0], P[1] - r.B[1]], r.u); return [r.B[0] + v[0], r.B[1] + v[1]]; };
+  const q = dessinerForme('revers', [{ nom: 'bord', segs: [bord], reperes: [['milieu', 0.5]] }, { nom: 'cran', segs: [[Q, N]] }, { nom: 'anglaise', segs: [[N, r.C]], verrou: true }, { nom: 'cassure', segs: [[r.C, r.B]], verrou: true }], p);
+  if (!q.modifie) return { ...r, forme: q };
+  const [b, cran] = q.bords.map((o) => o.segs[0]);
+  return { ...r, forme: q, plat: { ...r.plat, bord: b, Q: b.at(-1), cran }, vu: { ...r.vu, bord: b.map(miroir), Q: miroir(b.at(-1)), cran: cran.map(miroir) } };
+}
+
 /** Bords du devant, croisure et revers compris. */
 export function bordsDevant(plats, q, p) {
   const c = croisure(p), L = plats.find((b) => b.nom === 'ourlet').pts.at(-1)[1], r = q.revers, de = (nom) => plats.find((b) => b.nom === nom), mg = p.marge;
   const fixes = ['epaule', 'emmanchure', 'cote'].map(de), ourlet = { ...de('ourlet'), pts: [...de('ourlet').pts, [-c, L]] };
   if (!r) return [de('encolure'), ...fixes, ourlet, { nom: 'milieu', pts: [[-c, L], [-c, q.yMilieu]], marge: mg }, { nom: 'croisure', pts: [[-c, q.yMilieu], [0, q.yMilieu]], marge: mg }];
-  const net = [r.plat.Q, ...(p.boutonnage === 'croise' ? [r.plat.N] : []), r.K];
+  const net = [...(r.plat.cran ?? [r.plat.Q, ...(p.boutonnage === 'croise' ? [r.plat.N] : [])]), r.K];
   return [{ nom: 'encolure', pts: [r.K, r.H], marge: mg }, ...fixes, ourlet, { nom: 'milieu', pts: [[-c, L], r.B], marge: mg }, { nom: 'revers', pts: r.plat.bord, marge: mg }, { nom: 'anglaise', pts: net, marge: mg }];
 }
 
-/** Garde la partie d'un polygone du bon côté d'une droite : f(point) ≥ 0. */
-function rogner(poly, f) {
-  const o = [];
-  poly.forEach((a, i) => {
-    const b = poly[(i + 1) % poly.length], fa = f(a), fb = f(b);
-    if (fa >= 0) o.push(a);
-    if (fa >= 0 !== fb >= 0) o.push(lerp(a, b, fa / (fa - fb)));
-  });
-  return o;
-}
 const yOurlet = (q, x) => { for (let i = 1; i < q.ourlet.length; i++) if (q.ourlet[i][0] >= x) return lerp(q.ourlet[i - 1], q.ourlet[i], (x - q.ourlet[i - 1][0]) / (q.ourlet[i][0] - q.ourlet[i - 1][0] || 1))[1]; return q.ourlet.at(-1)[1]; };
 
 /** Croisure et revers vus en 3D. Côté 0 : gauche de la personne. La femme croise droite sur gauche, l'homme l'inverse. */
@@ -61,7 +61,7 @@ export function ajoutsManteau(p, q) {
   const haut = r ? [[0, r.y0], [c, r.yb]] : [[0, q.yMilieu], [c, q.yMilieu]], commun = { zone: q.zone, dos: false, plat: true };
   const o = [{ ...commun, id: 'croisure', cotes: [dessous], contour: [...haut, ...bas], fil: [], bord: [...haut, ...bas], fentes: boutonsManteau(p, q).filter((b) => b.cote === dessous).map((b) => [[b.p[0] - 0.3, b.p[1]], [Math.min(c - 0.5, b.p[0] + 1.9), b.p[1]]]), niveau: ([x]) => monte(x) }];
   if (r) {
-    const forme = [...r.vu.bord, r.vu.N, r.C], d = [c, r.yb - r.y0];
+    const forme = [...r.vu.bord, ...(r.vu.cran?.slice(1) ?? [r.vu.N]), r.C], d = [c, r.yb - r.y0];
     o.push({ ...commun, id: 'revers', cotes: [dessus], contour: rogner(forme, ([x]) => x), fil: [], niveau: () => 1 });
     o.push({ ...commun, id: 'revers', cotes: [dessous], contour: rogner(forme, ([x]) => -x).map(([x, y]) => [-x, y]), fil: [], niveau: ([x]) => 1 + Math.max(0, monte(x)) });
     // L'autre revers passe sous la croisure : on ne garde que ce qui en dépasse.
@@ -89,10 +89,11 @@ export function tracerColTailleur(p, devant, dos, faire) {
   const couture = [r.plat.N, r.K, ...arc];
   // Le milieu dos devient la pliure : à x = 0, la pièce part vers la droite.
   const poser = (P) => { const w = [P[0] - E0[0], P[1] - E0[1]]; return [-(w[0] * v[0] + w[1] * v[1]), w[0] * -v[1] + w[1] * v[0]]; };
+  const q = dessinerForme('col', [{ nom: 'encolure', segs: [couture.map(poser)], verrou: true }, { nom: 'milieu', segs: [[E0, E1].map(poser)] }, { nom: 'tour', segs: [dehors.map(poser)], reperes: [['milieu', 0.5]] }, { nom: 'bout', segs: [[T, r.plat.N].map(poser)], reperes: [['milieu', 0.5]] }], p), haut = q.bords[2].segs[0][0][1];
   const piece = faire({
     id: 'col', titre: 'Col tailleur', consigne: 'Couper 2 fois au pli', fois: 2, petit: true,
-    bords: [{ nom: 'encolure', pts: couture.map(poser), marge: p.marge }, { nom: 'milieu', pts: [E0, E1].map(poser), marge: 0 }, { nom: 'dehors', pts: dehors.map(poser), marge: p.marge }, { nom: 'pointe', pts: [T, r.plat.N].map(poser), marge: p.marge }],
-    pli: [[0, -pied - tombe + 0.6], [0, -0.6]], droitFil: [[2, -2], [6, -2]], texte: [2.2, -4.6], notes: ['Dessous de col : coupé dans le biais si le tissu le permet', 'Cran : couture d’épaule'],
+    bords: q.bords.map((b) => ({ nom: { tour: 'dehors', bout: 'pointe' }[b.nom] ?? b.nom, pts: b.segs[0], marge: b.nom === 'milieu' ? 0 : p.marge })),
+    pli: [[0, haut + 0.6], [0, -0.6]], droitFil: [[2, -2], [6, -2]], texte: [2.2, -4.6], notes: ['Dessous de col : coupé dans le biais si le tissu le permet', 'Cran : couture d’épaule'],
     crans: [{ p: poser(r.H), d: [0, 1], l: Math.max(0.5, p.marge) }], pliure: [[0, -pied], ...[0.35, 0.6].map((t) => { const P = poser(pointA([...arc].reverse(), nb * t / 0.6)); return [P[0], P[1] - pied]; })],
   });
   if (aire(piece.couture) > 0 !== aire([[0, 0], [1, 0], [1, 1], [0, 1]]) > 0) throw new Error('col à l’envers');
@@ -105,7 +106,17 @@ export function tracerColTailleur(p, devant, dos, faire) {
   const S = plus(devant.haut, uF, large), a2 = echantillon([devant.haut, r.C, r.vu.N], mF), b2 = echantillon(bezier(S, plus(S, [-uF[1], uF[0]], 1.6), plus(r.vu.T, unitaire(r.vu.T, S), 1.6), r.vu.T, 20), mF), lc = dist(devant.haut, r.C);
   let l = 0;
   const avant = a2.map((a, i) => { if (i) l += dist(a2[i - 1], a); const t = Math.max(0, 1 - l / lc); return { a, b: b2[i], h: pied * t * t * (3 - 2 * t) }; });
-  return { pieces: [piece], h: pied, tailleur: { dos: arriere, devant: avant } };
+  if (q.modifie) {
+    // Le bord dessiné à plat se reporte sur les fils : l'écart vers l'extérieur partout, l'écart exact à la pointe.
+    const e = releve(q, 'tour'), n = e.length - 1, base = dehors.map(poser), lb = longueur(arriere.map((f) => f.b)), ts = lb / (lb + longueur(avant.map((f) => f.b)));
+    const ecart = (t) => { const k = Math.min(n - 1, Math.floor(t * n)), d = lerp(e[k], e[k + 1], t * n - k), l = longueur(base), g = unitaire(pointA(base, Math.max(0, t * l - 0.2)), pointA(base, Math.min(l, t * l + 0.2))); return { d, s: d[0] * g[1] - d[1] * g[0] }; };
+    arriere.forEach((f, i) => { const l = dist(f.a, f.b); f.b = plus(f.a, unitaire(f.a, f.b), Math.max(1, l + ecart((ts * i) / mD).s)); });
+    avant.forEach((f, i) => {
+      const g = i / mF, k = g * g * (3 - 2 * g), { d, s } = ecart(ts + (1 - ts) * g), w = refleter([-(d[0] * v[0] + d[1] * v[1]), -d[0] * v[1] + d[1] * v[0]], r.u), o = unitaire(f.a, f.b);
+      f.b = [f.b[0] + o[0] * s * (1 - k) + w[0] * k, f.b[1] + o[1] * s * (1 - k) + w[1] * k];
+    });
+  }
+  return { formes: [q], pieces: [piece], h: pied, tailleur: { dos: arriere, devant: avant } };
 }
 
 /** Rabat d'une poche passepoilée. */

@@ -268,10 +268,12 @@ export function creerVue(conteneur) {
       const h = Math.min(NY - 1, Math.max(0, (sommet - y) / PY)), q = ((a / 2 / Math.PI) * NA + 2 * NA) % NA, i = Math.floor(q), f = q - i, h0 = Math.floor(h), h1 = Math.min(NY - 1, h0 + 1), lig = (n) => relief[n * NA + (i % NA)] * (1 - f) + relief[n * NA + ((i + 1) % NA)] * f;
       return lig(h0) * (1 - h + h0) + lig(h1) * (h - h0);
     };
+    // Bord du tombant dessiné à la main : du milieu dos (0) à la pointe (1).
+    const ecart = (k) => { if (!t.ecarts) return [0, 0]; const v = Math.max(0, k) * (t.ecarts.length - 1), i = Math.min(t.ecarts.length - 2, Math.floor(v)); return [0, 1].map((c) => t.ecarts[i][c] + (t.ecarts[i + 1][c] - t.ecarts[i][c]) * (v - i)); };
     t.bord.forEach((b, i) => {
-      const u = i / (n - 1), f = Math.min(u, 1 - u), devant = Math.exp(-((f / 0.13) ** 2)), l = t.arriere + (t.pointe - t.arriere) * Math.exp(-f / 0.09);
+      const u = i / (n - 1), f = Math.min(u, 1 - u), devant = Math.exp(-((f / 0.13) ** 2)), [ex, ey] = ecart(1 - 2 * f), l = Math.max(1, t.arriere + (t.pointe - t.arriere) * Math.exp(-f / 0.09) - ey);
       let r = Math.hypot(x[b] - c[0], x[b + 2] - c[1]) + 0.1, y = x[b + 1] + 0.25;
-      const a0 = Math.atan2(x[b] - c[0], x[b + 2] - c[1]), ouvre = (u < 0.5 ? 1 : -1) * 0.42 * devant;
+      const a0 = Math.atan2(x[b] - c[0], x[b + 2] - c[1]), ouvre = (u < 0.5 ? 1 : -1) * (0.42 * devant - (ex * devant) / r);
       for (let j = 0; j <= NV; j++) {
         const a = a0 + ouvre * (j / NV) + (u < 0.5 ? 1 : -1) * 0.05 * devant, k = 3 * (j * n + i), s = Math.sin(a), z = Math.cos(a);
         P[k] = c[0] + s * r; P[k + 1] = y + 60 * e; P[k + 2] = c[1] + z * r;
@@ -400,9 +402,15 @@ export function creerVue(conteneur) {
       eclate = vite ? cible : cible > eclate ? Math.min(cible, eclate + 0.03) : Math.max(cible, eclate - 0.03);
       return true;
     },
-    cadrer(angle) {
+    /** pres : [hauteur visée, champ en cm] pour s'approcher d'une partie. */
+    cadrer(angle, pres) {
       cadreL = data.L + data.large;
       const milieu = -data.L * 0.42, asp = cam.aspect;
+      if (pres) {
+        const d = pres[1] / 2 / Math.tan((14 * Math.PI) / 180) / Math.min(1, asp);
+        orbite.target.set(0, pres[0], 0); cam.position.set(Math.sin(angle) * d, pres[0] + d * 0.12, Math.cos(angle) * d); orbite.update();
+        return;
+      }
       const d = Math.max((data.L + 94) / 2 / Math.tan((14 * Math.PI) / 180), data.large / 2 / Math.tan((14 * Math.PI) / 180) / asp);
       orbite.target.set(0, milieu + 12, 0);
       cam.position.set(Math.sin(angle) * d, milieu + 22, Math.cos(angle) * d);

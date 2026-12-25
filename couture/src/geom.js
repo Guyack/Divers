@@ -156,3 +156,14 @@ export function cranEmmanchure(segs) {
   const e = segs[k], n = Math.min(e.length - 2, Math.round(e.length * 0.6));
   return { e, n, reste: longueur(e.slice(n)) + segs.slice(k + 1).reduce((t, s) => t + longueur(s), 0) };
 }
+
+/** Garde la partie d'un polygone du bon côté d'une droite : f(point) ≥ 0. */
+export function rogner(poly, f) {
+  const o = [];
+  poly.forEach((a, i) => {
+    const b = poly[(i + 1) % poly.length], fa = f(a), fb = f(b);
+    if (fa >= 0) o.push(a);
+    if (fa >= 0 !== fb >= 0) o.push(lerp(a, b, fa / (fa - fb)));
+  });
+  return o;
+}

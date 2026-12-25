@@ -48,6 +48,7 @@ export function tracer(reglages) {
   // Le volant fait partie de la longueur demandée.
   const b = base({ ...p, longueur: p.longueur - p.volant }), { haut, bas } = b;
   const pincements = nettoyerPincements(reglages?.pincements, p.vetement), pinces = appliquerPincements(b, p, pincements);
+  let plats = []; // col posé à plat
   const ajouts = [], boutons = [], traits = [], pieces = [...b.pieces, ...(b.details ?? [])], zone = bas.devant.zone;
   const r = { params: p, mesures, retouches: actives(mesures), lBas: p.longueur - p.volant, demis: b.demis, pieces, ceinture: !haut, biais: b.biais, chiffres: b.chiffres, ajouts, boutons, traits, pincements: pinces, principales: b.pieces.filter((q) => q.id !== 'ceinture') };
 
@@ -57,7 +58,7 @@ export function tracer(reglages) {
   else if (haut && (p.col !== 'sans' || p.vetement === 'tshirt')) {
     const c = p.vetement === 'tshirt' ? tracerBande(p, haut.devant, haut.dos) : tracerCol(p, haut.devant, haut.dos);
     pieces.push(c.piece);
-    for (const a of c.ajouts) ajouts.push({ zone: haut.devant.zone, id: 'col', ...a });
+    plats = c.formes ?? []; for (const a of c.ajouts) ajouts.push({ zone: haut.devant.zone, id: 'col', ...a });
   }
   if (manteau(p)) {
     const [d, a] = b.pieces, c = pansManteau(p, haut.devant, haut.dos, d, a, faire);
@@ -95,7 +96,9 @@ export function tracer(reglages) {
   }
   r.doublures ??= [];
   r.libre = libre;
-  r.decoupes = appliquerDecoupes(pieces, b.demis, p, libre.decoupes);
+  // Tout ce qui se dessine à la main : le corps, puis la manche, le col et le revers.
+  r.dessin = [...b.demis.filter((q) => q.zone !== 'volant'), ...(r.manche ? [r.manche] : []), ...(r.col?.formes ?? plats), ...(haut?.devant.revers ? [haut.devant.revers.forme] : [])];
+  r.decoupes = appliquerDecoupes(pieces, r.dessin, p, libre.decoupes);
   r.principales = pieces.filter((q) => /^(corsage-)?(devant|dos)(~|$)/.test(q.id));
   // Le tracé d'avant retouches et dessin libre accompagne chaque pièce, pour voir ce qui a bougé.
   if (Object.keys(r.retouches).length || !vide(libre)) {

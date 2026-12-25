@@ -63,7 +63,7 @@ export function etapes(patron, tissu) {
     return [[t, montee ? `${s} Une pince qui part de l’épaule ou de l’encolure se couche vers le milieu.` : s, ...x]];
   });
   if (!d.length) return e;
-  const i = e.findLastIndex(([t]) => /pinces/.test(t)), noms = [...new Set(d.map((o) => `${{ jupe: patron.ceinture ? 'jupe' : 'bas', jambe: 'jambe', corsage: 'corsage', long: 'vêtement' }[o.zone]} ${o.dos ? 'dos' : 'devant'}`))], cache = d.some((o) => o.a.pince || o.b.pince);
+  const i = e.findLastIndex(([t]) => /pinces/.test(t)), noms = [...new Set(d.map((o) => `${{ jupe: patron.ceinture ? 'jupe' : 'bas', jambe: 'jambe', corsage: 'corsage', long: 'vêtement', manche: 'manches' }[o.zone]}${o.zone === 'manche' ? '' : o.dos ? ' dos' : ' devant'}`))], cache = d.some((o) => o.a.pince || o.b.pince);
   e.splice(i >= 0 ? i + 1 : e[1]?.[0] === 'Entoiler' ? 2 : 1, 0, ['Assembler les découpes', `Recomposer chaque pièce avant de fermer les côtés : ${noms.join(', ')}. Épingler endroit contre endroit, cran sur cran, en commençant par les bouts, piquer${MATIERES[tissu].surfiler ? ', surfiler' : ''} et ouvrir ou coucher la couture au fer.${cache ? ' Les pinces prises dans une découpe se ferment avec elle ; dans une courbe creuse, cranter la marge.' : ''}`]);
   return e;
 }

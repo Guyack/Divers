@@ -3,30 +3,35 @@ import { dist, lerp, longueur, unitaire } from './geom.js';
 import { fmt } from './jupe.js';
 import { $, confirmer, esc } from './ecran.js';
 import { tracer } from './modele.js';
-import { MAX_DECOUPES, MAX_POINTS, bordsPince, cleDe, contourDe, direEcart, ecarts, ligneDecoupe, lies, lireSur, lieuSur, modelesDecoupe, nomBord, nomDecoupe, pincesDe, placerPoint, pointsDe, remede, vide } from './libre.js';
+import { MAX_DECOUPES, MAX_POINTS, bordsPince, cleDe, contourDe, direEcart, ecarts, ecartsManche, estForme, ligneDecoupe, lies, lireSur, lieuSur, modelesDecoupe, nomBord, nomDecoupe, pincesDe, placerPoint, pointsDe, remede, vide } from './libre.js';
 
 const OUTILS = { points: 'Points', pinces: 'Pinces', decoupes: 'Découpes' };
 const AIDE = {
   points: 'Tirez un point. Touchez une ligne pour en ajouter un.',
   pinces: 'Tirez l’ouverture d’une pince le long du bord, ou sa pointe.',
   decoupes: 'Choisissez une découpe, ou tracez-la d’un bord à l’autre.',
+  verrou: 'Tirez un point. Les bords en pointillé sont cousus à l’encolure : ils ne bougent pas.',
 };
+const AXES = { manche: ['Vers le devant', 'devant', 'dos'], col: ['Vers la droite', 'la droite', 'la gauche'], pied: ['Vers la droite', 'la droite', 'la gauche'], revers: ['Vers la droite', 'la droite', 'la gauche'] };
 const SANS_POINT = 'Pas ici : la ligne sortirait de la pièce ou croiserait une pince.';
 const RIEN = { points: [], pinces: [], decoupes: [] };
 
 /** hote : { etat(), patron(), changer(maj), retenir(cle, avant, clavier), defaire(), peutDefaire(), tourner(dos), basculer(oui) } */
 export function monterEditeur(hote) {
   let ouvert = false, outil = 'points', piece = null, choix = null, ensemble = true, zoom = 1, cadre = null, prise = null, prises = [], message = '', trait = null;
-  const table = $('table'), libre = () => hote.etat().libre, demi = () => hote.patron().demis.find((q) => cle(q) === piece) ?? hote.patron().demis[0], cle = (q) => q.zone + (q.dos ? '.dos' : '.devant');
-  const demis = () => hote.patron().demis.filter((q) => q.zone !== 'volant');
+  const table = $('table'), libre = () => hote.etat().libre, demi = () => hote.patron().dessin.find((q) => cle(q) === piece) ?? hote.patron().demis[0], cle = (q) => q.zone + (q.dos ? '.dos' : '.devant');
+  const demis = () => hote.patron().dessin;
+  /** Coutures à rattraper ; seuil nul : toutes, avec leur écart exact. */
+  const tousEcarts = (seuil) => { const { demis: d, manche, params } = hote.patron(); return [...ecarts(d, seuil), ...ecartsManche(manche, params, seuil)]; };
+  const mobile = (b) => !['milieu', 'fente'].includes(b.nom) && !b.verrou, outils = (q) => Object.keys(OUTILS).filter((k) => k === 'points' || !estForme(q.zone) || (q.zone === 'manche' && k === 'decoupes'));
 
   // Tracé d'origine, gardé tant que les autres réglages ne changent pas.
   let vu = '', origine = null;
-  const source = () => { const e = { ...hote.etat(), libre: null, pincements: [] }, k = JSON.stringify(e); if (k !== vu) { vu = k; origine = tracer(e); } return origine.demis.find((q) => cle(q) === cle(demi())); };
+  const source = () => { const e = { ...hote.etat(), libre: null, pincements: [] }, k = JSON.stringify(e); if (k !== vu) { vu = k; origine = tracer(e); } return origine.dessin.find((q) => cle(q) === cle(demi())); };
 
   /** Essaie un dessin ; s'il rend une pièce incousable, on garde le précédent. */
   function essayer(maj, valable = () => true) {
-    const avant = libre(), refus = () => hote.patron().demis.filter((q) => q.refus).length, n = refus();
+    const avant = libre(), refus = () => hote.patron().dessin.filter((q) => q.refus).length, n = refus();
     hote.changer({ libre: { ...avant, ...maj } });
     if (refus() <= n && valable()) return true;
     hote.changer({ libre: avant });
@@ -63,7 +68,10 @@ export function monterEditeur(hote) {
       const g = ligneDecoupe(q, d);
       if (g) for (const [bout, type, nom, v] of [['a', 'coin', 'Début', g.a.X], ['b', 'coin', 'Fin', g.b.X], ['m', 'courbe', 'Courbe', g.milieu]]) l.push({ id: `d${i}.${bout}`, type, nom, p: v, decoupe: i, bout });
     });
-    return l;
+    if (outil !== 'points') return l;
+    // Trop près d'un coin à cette échelle : le point de courbe attend qu'on zoome, sauf s'il sert déjà.
+    const sert = (o) => o.ajoute || cleDe(o) === (choix && choix.zone && cleDe(choix)) || libre().points.some((v) => cleDe(v) === cleDe(o));
+    return l.filter((o) => o.coin || zoom >= 6 || sert(o) || l.every((c) => !c.coin || dist(ecran(c.p), ecran(o.p)) > 20));
   }
   const deplacement = (o) => libre().points.find((q) => cleDe(q) === cleDe(o)) ?? { dx: 0, dy: 0 };
   /** Le même point sur les pièces voisines, si on les change ensemble. */
@@ -71,7 +79,7 @@ export function monterEditeur(hote) {
   /** Déplace un point (et ses voisins) à partir de la position qu'avait la liste `base`. */
   function pousser(base, o, dx, dy) {
     let l = base;
-    for (const t of suite(o)) { const v = base.find((q) => cleDe(q) === cleDe(t)) ?? { dx: 0, dy: 0 }; l = placerPoint(l, t, v.dx + (o.axe ? 0 : dx), v.dy + dy); }
+    for (const t of suite(o)) { const v = base.find((q) => cleDe(q) === cleDe(t)) ?? { dx: 0, dy: 0 }; l = placerPoint(l, t, v.dx + (o.axe ? 0 : t.miroir ? -dx : dx), v.dy + dy); }
     return l;
   }
   const memePince = (o, d) => o.zone === demi().zone && o.dos === demi().dos && `${o.de}.${o.i}` === d.cle;
@@ -88,7 +96,7 @@ export function monterEditeur(hote) {
     for (const b of q.bords) if (bords.includes(b.nom)) { const o = lireSur(b, v), l = b.segs.reduce((s, g) => s + longueur(g), 0), m = Math.min(0.45, marge / l); if (!r || o.d < r.d) r = { d: o.d, bord: b.nom, t: Math.min(1 - m, Math.max(m, o.t)) }; }
     return r;
   }
-  const pourDecoupe = () => demi().bords.map((b) => b.nom).filter((n) => n !== 'fente');
+  const pourDecoupe = () => (outils(demi()).includes('decoupes') ? demi().bords.map((b) => b.nom).filter((n) => n !== 'fente') : []);
   const tient = (i) => () => !!hote.patron().decoupes[i];
 
   // ---- Affichage ----
@@ -96,6 +104,7 @@ export function monterEditeur(hote) {
     if (!ouvert) return;
     const q = demi(), patron = hote.patron();
     piece = cle(q);
+    if (!outils(q).includes(outil)) { outil = 'points'; choix = null; }
     document.documentElement.style.setProperty('--barres', `${table.offsetTop}px`);
     const o = source();
     if (cadre && cadre.pour !== vu && !prise && !feuille) { cadre = null; zoom = 1; }
@@ -103,15 +112,15 @@ export function monterEditeur(hote) {
     prises = lister();
     choix = prises.find((o) => o.id === choix?.id) ?? null;
     const zones = new Set(demis().map((d) => d.zone)), deux = zones.has('corsage');
-    $('pieces-ed').innerHTML = demis().map((d) => `<button type="button" data-piece="${cle(d)}" aria-pressed="${cle(d) === piece}">${deux ? (d.zone === 'corsage' ? 'Haut ' : 'Bas ') : ''}${deux ? (d.dos ? 'dos' : 'devant') : d.dos ? 'Dos' : 'Devant'}</button>`).join('');
-    $('outils-ed').innerHTML = Object.entries(OUTILS).map(([k, n]) => `<button type="button" data-outil-ed="${k}" aria-pressed="${k === outil}">${n}</button>`).join('');
+    $('pieces-ed').innerHTML = demis().map((d) => `<button type="button" data-piece="${cle(d)}" aria-pressed="${cle(d) === piece}">${{ manche: 'Manche', col: 'Col', pied: 'Col', revers: 'Revers' }[d.zone] ?? (deux ? `${d.zone === 'corsage' ? 'Haut' : 'Bas'} ${d.dos ? 'dos' : 'devant'}` : d.dos ? 'Dos' : 'Devant')}</button>`).join('');
+    $('outils-ed').innerHTML = Object.entries(OUTILS).map(([k, n]) => `<button type="button" data-outil-ed="${k}" aria-pressed="${k === outil}"${outils(q).includes(k) ? '' : ' disabled'}>${n}</button>`).join('');
     const pas = 10 * cadre.k, l = table.clientWidth, h = table.clientHeight, S = (c, d, x = '') => `<path class="${c}" d="${d}" ${x}/>`, modifie = libre().points.length || libre().pinces.length;
     const quad = [];
     for (let x = ((cadre.x % pas) + pas) % pas; x < l; x += pas) quad.push(`M${x.toFixed(1)} 0V${h}`);
     for (let y = ((cadre.y % pas) + pas) % pas; y < h; y += pas) quad.push(`M0 ${y.toFixed(1)}H${l}`);
     const lignes = libre().decoupes.flatMap((d, i) => { const g = d.zone === q.zone && d.dos === q.dos && ligneDecoupe(q, d); return g ? [S(`decoupe${choix?.decoupe === i ? ' choisie' : ''}`, chemin([...(g.a.pince ? [g.a.pince.A, g.a.pince.T] : []), ...g.pts, ...(g.b.pince ? [g.b.pince.T, g.b.pince.A] : [])]))] : []; });
     $('trace').innerHTML = S('quad', quad.join('')) + S('piece', chemin(contourDe(q), true)) + (modifie ? S('avant', chemin(contourDe(o), true)) : '')
-      + (q.losanges ?? []).map((v) => S('pince', chemin([v.haut, v.droite, v.bas, v.gauche], true))).join('') + lignes.join('')
+      + (q.losanges ?? []).map((v) => S('pince', chemin([v.haut, v.droite, v.bas, v.gauche], true))).join('') + lignes.join('') + q.bords.filter((b) => b.verrou).map((b) => S('verrou', chemin(b.segs.flat()))).join('')
       + (trait ? S('decoupe choisie', chemin([trait.X, trait.fin])) : '');
     // Les boutons déjà posés restent en place, pour garder la main et le clavier.
     const la = new Map([...$('prises').children].map((e) => [e.dataset.id, e]));
@@ -131,7 +140,7 @@ export function monterEditeur(hote) {
   const cm = (v) => `${fmt(Math.abs(v), 2)} cm`;
   function dire(o) {
     if (outil !== 'points') return genre() + o.nom.toLowerCase() + (o.pince ? `, ${nomBord(o.pince.bord).toLowerCase()}` : '');
-    const { dx, dy } = deplacement(o), l = [dx && `${cm(dx)} vers le ${dx > 0 ? 'côté' : 'milieu'}`, dy && `${cm(dy)} plus ${dy > 0 ? 'bas' : 'haut'}`].filter(Boolean);
+    const { dx, dy } = deplacement(o), [, plus, moins] = AXES[o.zone] ?? [0, 'le côté', 'le milieu'], vers = o.zone === 'manche' ? 'vers le ' : 'vers ', l = [dx && `${cm(dx)} ${vers}${dx > 0 ? plus : moins}`, dy && `${cm(dy)} plus ${dy > 0 ? 'bas' : 'haut'}`].filter(Boolean);
     return `${o.nom}${l.length ? `, ${l.join(', ')}` : ''}`;
   }
 
@@ -139,8 +148,9 @@ export function monterEditeur(hote) {
     const q = demi(), champ = (id, nom, v, pas = 0.25) => `<label for="${id}">${nom}<input type="number" inputmode="decimal" id="${id}" step="${pas}" value="${+v.toFixed(2)}"></label>`;
     let html = '';
     if (outil === 'points') {
-      if (choix) { const { dx, dy } = deplacement(choix); html = `<strong>${esc(choix.nom)}</strong><div class="cotes">${choix.axe ? '' : champ('ed-dx', 'Vers le côté', dx)}${champ('ed-dy', 'Vers le bas', dy)}${choix.ajoute ? '<button type="button" data-ed="retirer">Retirer</button>' : dx || dy ? '<button type="button" data-ed="remettre">Remettre</button>' : ''}</div>`; }
-      html += `<label class="coche"><input type="checkbox" id="ed-ensemble"${ensemble ? ' checked' : ''}>Bouger ensemble les deux côtés d'une couture</label>`;
+      if (choix) { const { dx, dy } = deplacement(choix); html = `<strong>${esc(choix.nom)}</strong><div class="cotes">${choix.axe ? '' : champ('ed-dx', AXES[q.zone]?.[0] ?? 'Vers le côté', dx)}${champ('ed-dy', 'Vers le bas', dy)}${choix.ajoute ? '<button type="button" data-ed="retirer">Retirer</button>' : dx || dy ? '<button type="button" data-ed="remettre">Remettre</button>' : ''}</div>`; }
+      if (q.zone === 'manche' && !choix) { const M = patron.manche, [t, E] = [M.tete, M.emmanchure].map((v) => v[0] + v[1]); html += `<strong>Tête ${fmt(t)} cm, emmanchure ${fmt(E)} cm</strong><p>${t < E ? 'Il manque' : patron.params.manche === 'ballon' || t > E * 1.09 ? 'À froncer :' : 'Embu à répartir :'} ${fmt(Math.abs(t - E))} cm. Largeur au bras : ${fmt(M.W)} cm.</p>`; }
+      if (!estForme(q.zone) || q.zone === 'manche') html += `<label class="coche"><input type="checkbox" id="ed-ensemble"${ensemble ? ' checked' : ''}>Bouger ensemble les deux côtés d'une couture</label>`;
     } else if (outil === 'pinces') {
       if (!pincesDe(q).length) html = '<strong>Pas de pince à tourner sur cette pièce.</strong><p>« Pincer », dans Essayage, en ajoute une en plein tissu.</p>';
       else if (choix) { const d = choix.pince, n = notePince(d); html = `<strong>Pince : ${esc(nomBord(d.bord).toLowerCase())}</strong><p>${fmt(d.profondeur)} cm d’ouverture, ${fmt(d.longueur)} cm de long.</p><div class="cotes">${champ('ed-dl', 'Allonger', n.dl)}${n.bord || n.dl ? '<button type="button" data-ed="remettre">Remettre</button>' : ''}</div>`; }
@@ -148,8 +158,8 @@ export function monterEditeur(hote) {
       if (choix) html = `<strong>${esc(nomDecoupe(libre().decoupes[choix.decoupe]))}</strong><div class="cotes"><button type="button" data-ed="droite">Redresser</button><button type="button" data-ed="retirer">Retirer</button></div>`;
       else html = `<div class="modeles">${modelesDecoupe(q, patron.params).map((m) => `<button type="button" data-modele="${m.cle}">${m.nom}</button>`).join('')}</div>`;
     }
-    const e = ecarts(patron.demis), refus = patron.demis.some((d) => d.refus), perdues = libre().decoupes.filter((_, i) => !patron.decoupes[i]).length;
-    html += e.map((v, i) => `<p class="ecart"><span>${esc(direEcart(v))}.</span><button type="button" data-egaliser="${i}">Égaliser</button></p>`).join('');
+    const e = tousEcarts(), refus = patron.dessin.some((d) => d.refus), perdues = libre().decoupes.filter((_, i) => !patron.decoupes[i]).length;
+    html += e.map((v, i) => `<p class="ecart"><span>${esc(direEcart(v))}.</span>${v.libre ? '' : `<button type="button" data-egaliser="${i}">Égaliser</button>`}</p>`).join('');
     if (refus) html += '<p class="ecart"><span>Avec ces mesures, le dessin ne tient plus sur une pièce : elle garde son tracé d’origine.</span></p>';
     if (perdues) html += `<p class="ecart"><span>${perdues > 1 ? `${perdues} découpes ne tiennent` : 'Une découpe ne tient'} plus avec ces réglages.</span></p>`;
     if (!vide(libre()) && !choix) html += '<button type="button" id="ed-tout" data-ed="tout">Reprendre le tracé d’origine</button>';
@@ -157,7 +167,7 @@ export function monterEditeur(hote) {
     if ($('fiche').dataset.vu !== signe) { const f = document.activeElement?.closest('#fiche') && document.activeElement.id; $('fiche').innerHTML = html; $('fiche').dataset.vu = signe; if (f) $(f)?.focus({ preventScroll: true }); }
     if (choix && outil === 'points') { const v = deplacement(choix); for (const [k, x] of [['ed-dx', v.dx], ['ed-dy', v.dy]]) if ($(k) && document.activeElement !== $(k)) $(k).value = +x.toFixed(2); }
     if (choix?.pince && $('ed-dl') && document.activeElement !== $('ed-dl')) $('ed-dl').value = +notePince(choix.pince).dl.toFixed(2);
-    $('msg-ed').textContent = message || AIDE[outil];
+    $('msg-ed').textContent = message || (outil === 'points' && q.bords.some((b) => b.verrou) ? AIDE.verrou : AIDE[outil]);
     $('ed-annuler').disabled = !hote.peutDefaire();
   }
   const choisir = (o) => { choix = o; message = ''; peindre(); };
@@ -209,7 +219,7 @@ export function monterEditeur(hote) {
   let feuille = null;
   table.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button') || feuille || e.button) return;
-    const v = plan(e), r = auBord(demi(), outil === 'decoupes' ? pourDecoupe() : demi().bords.map((b) => b.nom).filter((n) => !['milieu', 'fente'].includes(n)), v, outil === 'decoupes' ? 2 : 1);
+    const v = plan(e), r = auBord(demi(), outil === 'decoupes' ? pourDecoupe() : demi().bords.filter(mobile).map((b) => b.nom), v, outil === 'decoupes' ? 2 : 1);
     table.setPointerCapture(e.pointerId);
     feuille = { doigt: e.pointerId, px: [e.clientX, e.clientY], x: cadre.x, y: cadre.y, bord: r && r.d * cadre.k < 20 ? r : null };
   });
@@ -234,7 +244,7 @@ export function monterEditeur(hote) {
     const q = demi(), b = q.bords.find((o) => o.nom === bord), l = b.segs.reduce((s, g) => s + longueur(g), 0), pres = prises.filter((o) => o.bord === bord).find((o) => Math.abs(o.t - t) * l < 2);
     if (pres) { choisir(pres); return; }
     if (libre().points.length >= MAX_POINTS) { message = `${MAX_POINTS} points au plus.`; peindre(); return; }
-    const fige = pointsDe(q, hote.patron().params).every((o) => o.bord !== bord || o.coin);
+    const fige = !estForme(q.zone) && pointsDe(q, hote.patron().params).every((o) => o.bord !== bord || o.coin);
     if (fige && bord === 'encolure') { message = 'L’encolure d’un col à revers suit sa cassure : réglez-la sur l’essayage.'; peindre(); return; }
     const o = { zone: q.zone, dos: q.dos, bord, n: Math.round(t * 1000) / 1000 };
     if (agir('ajout', { points: placerPoint(libre().points, o, 0, 0, true) })) choisir(prises.find((v) => v.id === cleDe(o)));
@@ -275,8 +285,8 @@ export function monterEditeur(hote) {
   }
   /** Rend une couture égale en faisant glisser le bout de la pièce qui la suit. */
   function egaliser(v) {
-    const avant = { libre: libre() }, meme = (l) => l.find((x) => x.zone === v.zone && x.bord === v.bord && x.dos === v.dos), mesure = () => { const x = meme(ecarts(hote.patron().demis, 0)); return x ? { ...x, s: x.long === v.long ? x.ecart : -x.ecart } : { s: 0 }; };
-    const { o, u } = remede(v, hote.patron().demis), base = libre().points, w = base.find((q) => cleDe(q) === cleDe(o)) ?? { dx: 0, dy: 0 };
+    const avant = { libre: libre() }, meme = (l) => l.find((x) => x.zone === v.zone && x.bord === v.bord && x.dos === v.dos), mesure = () => { const x = meme(tousEcarts(0)); return x ? { ...x, s: (v.signe ? x.signe === v.signe : x.long === v.long) ? x.ecart : -x.ecart } : { s: 0 }; };
+    const { o, u } = remede(v, demis()), base = libre().points, w = base.find((q) => cleDe(q) === cleDe(o)) ?? { dx: 0, dy: 0 };
     let k = v.ecart, k0 = 0, s0 = v.ecart, ok = true;
     for (let i = 0; i < 6 && ok; i++) {
       ok = essayer({ points: placerPoint(base, o, w.dx + u[0] * k, w.dy + u[1] * k) });
@@ -285,7 +295,7 @@ export function monterEditeur(hote) {
       const n = k - (s * (k - k0)) / (s - s0); k0 = k; s0 = s; k = Math.max(-ECART_MAX, Math.min(ECART_MAX, n));
     }
     hote.retenir('libre', avant);
-    message = Math.abs(mesure().s) < 0.3 ? 'Les deux côtés de la couture ont la même longueur.' : 'Cette couture ne peut pas être égalisée d’ici : déplacez un de ses points.';
+    message = Math.abs(mesure().s) < 0.3 ? (v.bord === 'tete' ? 'La tête de manche va à l’emmanchure.' : 'Les deux côtés de la couture ont la même longueur.') : 'Cette couture ne peut pas être égalisée d’ici : déplacez un de ses points.';
     peindre();
   }
   const ECART_MAX = 25;
@@ -294,10 +304,10 @@ export function monterEditeur(hote) {
     const b = e.target.closest('button');
     if (!b) return;
     const { piece: k, outilEd, modele, egaliser: eg, ed, zoom: z } = b.dataset;
-    if (k) { const dos = k.endsWith('dos'); piece = k; choix = null; cadre = null; zoom = 1; message = ''; hote.tourner(dos); peindre(); $('pieces-ed').querySelector(`[data-piece="${k}"]`).focus({ preventScroll: true }); }
+    if (k) { const dos = k.endsWith('dos'); piece = k; choix = null; cadre = null; zoom = 1; message = ''; hote.tourner(dos, k.split('.')[0]); peindre(); $('pieces-ed').querySelector(`[data-piece="${k}"]`).focus({ preventScroll: true }); }
     if (outilEd) { outil = outilEd; choix = null; message = ''; peindre(); $('outils-ed').querySelector(`[data-outil-ed="${outilEd}"]`).focus({ preventScroll: true }); }
     if (modele) { const m = modelesDecoupe(demi(), hote.patron().params).find((o) => o.cle === modele); tailler(m.decoupe, m.pince); }
-    if (eg) { const v = ecarts(hote.patron().demis)[+eg]; if (v) egaliser(v); }
+    if (eg) { const v = tousEcarts()[+eg]; if (v) egaliser(v); }
     if (z) { zoom = z === '0' ? 1 : Math.min(6, Math.max(1, zoom * (z === '+' ? 1.6 : 1 / 1.6))); cadre = null; peindre(); }
     if (ed === 'retirer' || ed === 'remettre') retirer();
     if (ed === 'droite') agir('courbe', { decoupes: libre().decoupes.map((d, i) => (i === choix.decoupe ? { ...d, dx: 0, dy: 0 } : d)) }, tient(choix.decoupe));
@@ -318,7 +328,7 @@ export function monterEditeur(hote) {
     ouvert = oui; choix = null; cadre = null; zoom = 1; message = '';
     $('editeur').hidden = !oui; $('lecture').hidden = oui;
     hote.basculer(oui);
-    if (oui) { hote.tourner(cle(demi()).endsWith('dos')); peindre(); }
+    if (oui) { hote.tourner(cle(demi()).endsWith('dos'), demi().zone); peindre(); }
   }
   return { ouvrir, peindre, get ouvert() { return ouvert; } };
 }

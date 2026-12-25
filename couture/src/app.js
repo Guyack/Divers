@@ -190,7 +190,7 @@ function montrerRetouches() {
   $('sans-retouches').hidden = !n && !ailleurs;
   const dessine = !vide(etat.libre);
   $('a-avant').hidden = !n && !dessine; $('a-avant').lastChild.textContent = dessine ? 'Tracé d’origine' : 'Tracé avant retouches';
-  const perdu = patron.demis.some((q) => q.refus), sans = patron.decoupes.filter((d) => !d).length;
+  const perdu = patron.dessin.some((q) => q.refus), sans = patron.decoupes.filter((d) => !d).length;
   $('a-refus').hidden = !perdu && !sans;
   $('a-refus').textContent = perdu ? 'Avec ces réglages, le dessin libre ne tient plus sur une pièce : elle garde son tracé d’origine.' : 'Une découpe ne tient plus avec ces réglages : elle est laissée de côté.';
 }
@@ -407,7 +407,7 @@ VUES.forEach((k, i) => {
 // Dessiner sur le patron, avec l'essayage à côté.
 editeur = monterEditeur({
   etat: () => etat, patron: () => patron, changer: (maj) => changer(maj), retenir, defaire, peutDefaire: () => pile.some(ici),
-  tourner: (dos) => { vue?.cadrer(dos ? Math.PI : 0); reveil = true; },
+  tourner: (dos, zone) => { vue?.cadrer(dos ? Math.PI : zone === 'manche' ? 0.6 : 0, ['col', 'pied', 'revers'].includes(zone) ? [(corps?.yEpaule ?? 38) - 6, 46] : undefined); reveil = true; },
   basculer(oui) {
     if (oui && ajuste) ajuster(false);
     if (oui && $('pieces').getAttribute('aria-pressed') === 'true') { $('pieces').setAttribute('aria-pressed', false); vue?.eclater(false); }

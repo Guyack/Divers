@@ -1,14 +1,18 @@
 // Édition libre : points déplacés, pinces pivotées et découpes, notés comme des écarts au tracé.
 // Une mesure changée retrace donc le vêtement et garde ce qu'on y a dessiné.
 import { aire, appliquer, boite, dist, lerp, longueur, pivot, pointA, unitaire } from './geom.js';
-import { chapeau, contourCoupe, fmt, manteau } from './jupe.js';
+import { chapeau, contourCoupe, enBas, fmt, manteau } from './jupe.js';
 import { zonesDe } from './pincer.js';
 
 const BORDS = {
   corsage: ['encolure', 'epaule', 'emmanchure', 'cote', 'taille'], long: ['encolure', 'epaule', 'emmanchure', 'cote', 'ourlet'],
   jupe: ['taille', 'cote', 'ourlet'], jambe: ['taille', 'cote', 'ourlet', 'entrejambe', 'fourche'],
+  // Pièces rapportées. Leurs bords cousus à l'encolure sont verrouillés : ils n'apparaissent pas ici.
+  manche: ['teteDos', 'teteDevant', 'dessous', 'ourlet', 'dessousDos'], col: ['exterieur', 'dehors', 'pointe', 'tour', 'bout'], pied: ['haut'], revers: ['bord', 'cran'],
 };
-const REPERES = ['milieu', 'taille', 'hanche', 'genou'];
+const FORMES = ['manche', 'col', 'pied', 'revers'];
+export const estForme = (zone) => FORMES.includes(zone);
+const REPERES = ['milieu', 'taille', 'hanche', 'genou', 'devant', 'epaule'];
 export const MAX_POINTS = 60, MAX_DECOUPES = 6, ECART = 40;
 const fixe = (nom) => nom === 'milieu' || nom === 'fente';
 const de = (q, nom) => q.bords.find((b) => b.nom === nom);
@@ -17,16 +21,16 @@ const borne = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** Garde ce qui a un sens pour ce vêtement. */
 export function nettoyerLibre(l, vetement) {
-  const zones = zonesDe(vetement), liste = (t) => (Array.isArray(t) ? t : []).filter((o) => o && zones.includes(o.zone)), vus = new Set(), nombre = Number.isFinite;
+  const zones = [...zonesDe(vetement), ...(enBas(vetement) ? [] : FORMES)], liste = (t) => (Array.isArray(t) ? t : []).filter((o) => o && zones.includes(o.zone)), vus = new Set(), nombre = Number.isFinite;
   const lieu = (o, zone, milieu) => (o && (BORDS[zone].includes(o.bord) || (milieu && o.bord === 'milieu')) && nombre(o.t) ? { bord: o.bord, t: borne(o.t, 0, 1) } : null);
   return {
     points: liste(l?.points).filter((o) => BORDS[o.zone].includes(o.bord) && (REPERES.includes(o.n) || (nombre(o.n) && o.n >= 0 && o.n <= 1)) && nombre(o.dx) && nombre(o.dy))
-      .map((o) => ({ zone: o.zone, dos: o.dos === true, bord: o.bord, n: o.n, dx: borne(o.dx, -ECART, ECART), dy: borne(o.dy, -ECART, ECART) }))
+      .map((o) => ({ zone: o.zone, dos: o.dos === true && !estForme(o.zone), bord: o.bord, n: o.n, dx: borne(o.dx, -ECART, ECART), dy: borne(o.dy, -ECART, ECART) }))
       .filter((o) => { const k = cleDe(o); return !vus.has(k) && vus.add(k); }).slice(0, MAX_POINTS),
-    pinces: liste(l?.pinces).filter((o) => BORDS[o.zone].includes(o.de) && Number.isInteger(o.i) && o.i >= 0 && o.i < 4)
+    pinces: liste(l?.pinces).filter((o) => !estForme(o.zone) && BORDS[o.zone].includes(o.de) && Number.isInteger(o.i) && o.i >= 0 && o.i < 4)
       .map((o) => ({ zone: o.zone, dos: o.dos === true, de: o.de, i: o.i, ...(lieu(o, o.zone) ?? {}), dl: nombre(o.dl) ? borne(o.dl, -20, 20) : 0 }))
       .filter((o, i, t) => t.findIndex((u) => u.zone === o.zone && u.dos === o.dos && u.de === o.de && u.i === o.i) === i).slice(0, 12),
-    decoupes: liste(l?.decoupes).map((o) => ({ zone: o.zone, dos: o.dos === true, a: lieu(o.a, o.zone, true), b: lieu(o.b, o.zone, true), dx: nombre(o.dx) ? borne(o.dx, -ECART, ECART) : 0, dy: nombre(o.dy) ? borne(o.dy, -ECART, ECART) : 0 }))
+    decoupes: liste(l?.decoupes).filter((o) => o.zone === 'manche' || !estForme(o.zone)).map((o) => ({ zone: o.zone, dos: o.dos === true && !estForme(o.zone), a: lieu(o.a, o.zone, true), b: lieu(o.b, o.zone, true), dx: nombre(o.dx) ? borne(o.dx, -ECART, ECART) : 0, dy: nombre(o.dy) ? borne(o.dy, -ECART, ECART) : 0 }))
       .filter((o) => o.a && o.b).slice(0, MAX_DECOUPES),
   };
 }
@@ -56,11 +60,17 @@ const COINS = {
   encolure: 'Encolure, milieu', epaule: 'Encolure, épaule', emmanchure: 'Pointe d’épaule', entrejambe: 'Bas, entrejambe', fourche: 'Pointe de fourche',
   cote: { corsage: 'Dessous de bras', long: 'Dessous de bras', jupe: 'Taille, côté', jambe: 'Taille, côté' }, taille: { corsage: 'Taille, côté', jupe: 'Taille, milieu', jambe: 'Taille, milieu' }, ourlet: 'Bas, côté',
 };
-const BORD = { encolure: 'Encolure', epaule: 'Épaule', emmanchure: 'Emmanchure', cote: 'Côté', taille: 'Taille', ourlet: 'Ourlet', entrejambe: 'Entrejambe', fourche: 'Fourche', milieu: 'Milieu' };
+const NOMS = {
+  manche: { teteDos: ['Dessous de bras, dos', 'Tête, dos'], teteDevant: ['Haut de la tête', 'Tête, devant'], dessous: ['Dessous de bras, devant', 'Coude, devant'], ourlet: ['Bas, devant', 'Bas de manche'], dessousDos: ['Bas, dos', 'Coude, dos'] },
+  col: { exterieur: ['', 'Bord du col'], dehors: ['Milieu dos', 'Bord du col'], pointe: ['Pointe du col', 'Bord de la pointe'], tour: ['Milieu dos', 'Bord du col'], bout: ['Pointe du col', 'Bord de la pointe'] },
+  pied: { haut: ['Milieu dos', 'Bord du col'] }, revers: { bord: ['', 'Bord du revers'], cran: ['Pointe du revers', 'Cran'] },
+};
+const BORD = { encolure: 'Encolure', epaule: 'Épaule', emmanchure: 'Emmanchure', cote: 'Côté', taille: 'Taille', ourlet: 'Ourlet', entrejambe: 'Entrejambe', fourche: 'Fourche', milieu: 'Milieu', teteDos: 'Tête dos', teteDevant: 'Tête devant', dessous: 'Dessous devant', dessousDos: 'Dessous dos', exterieur: 'Bord du col', dehors: 'Bord du col', tour: 'Bord du col', pointe: 'Pointe', bout: 'Pointe', haut: 'Bord du col', bord: 'Bord du revers', cran: 'Cran' };
 export const nomBord = (b) => BORD[b] ?? b;
 
 /** Points d'une demi-pièce qu'on peut tirer : coins, repères du tracé et points ajoutés. */
 export function pointsDe(q, p, points = []) {
+  if (estForme(q.zone)) return pointsForme(q, points);
   const l = [], fige = manteau(p) && !q.dos, tailleur = p.col === 'tailleur';
   q.bords.forEach((b, i) => {
     if (fixe(b.nom)) return;
@@ -75,6 +85,19 @@ export function pointsDe(q, p, points = []) {
   });
   return l;
 }
+/** Points d'une manche, d'un col ou d'un revers : rien ne se tire sur un bord cousu à l'encolure. */
+function pointsForme(q, points) {
+  const l = [], n = q.bords.length;
+  q.bords.forEach((b, i) => {
+    if (fixe(b.nom) || b.verrou) return;
+    const avant = q.bords[(i + n - 1) % n], suite = q.bords[(i + 1) % n], [coin, courbe] = NOMS[q.zone][b.nom], dire = (k, t, nom, plus) => l.push({ zone: q.zone, dos: false, bord: b.nom, n: k, t, nom, p: lieuSur(b, t), ...plus });
+    if (!avant.verrou) dire(0, 0, coin, { coin: true, axe: fixe(avant.nom) });
+    for (const [k, t] of b.reperes ?? []) dire(k, t, k === 'milieu' ? courbe : `${courbe}, ${{ devant: 'devant', epaule: 'épaule' }[k]}`, { courbe: true });
+    for (const o of points) if (o.zone === q.zone && o.bord === b.nom && typeof o.n === 'number' && o.n > 0 && o.n < 1) dire(o.n, o.n, `${BORD[b.nom]}, point ajouté`, { ajoute: true });
+    if (fixe(suite.nom)) dire(1, 1, 'Milieu dos', { coin: true, axe: true });
+  });
+  return l;
+}
 /** Repères courbes d'un bord : [nom, fraction]. Ils tiennent la ligne en place quand on tire ses voisins. */
 function reperesDe(q, b) {
   if (b.reperes) return b.reperes;
@@ -86,13 +109,15 @@ function reperesDe(q, b) {
 }
 
 /** Interpolation souple, sans dépassement, entre des points (t, v). */
-function souple(ts, vs) {
+function souple(ts, vs, plats = []) {
   const n = ts.length, h = [], d = [], m = [];
   for (let i = 0; i < n - 1; i++) { h.push(ts[i + 1] - ts[i] || 1e-9); d.push((vs[i + 1] - vs[i]) / h[i]); }
   for (let i = 0; i < n; i++) {
     if (!i) m.push(d[0]); else if (i === n - 1) m.push(d[n - 2]);
     else m.push(d[i - 1] * d[i] <= 0 ? 0 : (3 * (h[i - 1] + h[i])) / ((2 * h[i] + h[i - 1]) / d[i - 1] + (h[i] + 2 * h[i - 1]) / d[i]));
   }
+  if (plats[0]) m[0] = 0;
+  if (plats[1]) m[n - 1] = 0;
   return (t) => {
     let i = 0;
     while (i < n - 2 && t > ts[i + 1]) i++;
@@ -110,22 +135,25 @@ function redresser(o, segs, k, dl = 0) {
   return mesurer({ ...o, A, B, T, cap });
 }
 
+/** Le haut d'une tête de manche reste rond : le tissu y arrive à plat des deux côtés. */
+const platsDe = (b) => [b.nom === 'teteDevant', b.nom === 'teteDos'];
 function deplacer(q, points) {
   const par = new Map(points.filter((o) => o.zone === q.zone && o.dos === q.dos).map((o) => [o.bord + '.' + o.n, o]));
   if (!par.size) return;
   const axe = (o, oui) => (oui ? { dx: 0, dy: o.dy } : o), rien = { dx: 0, dy: 0 }, n = q.bords.length, plan = q.bords.map((b, i) => {
-    if (fixe(b.nom)) return null;
-    const suite = q.bords[(i + 1) % n], debut = axe(par.get(b.nom + '.0') ?? rien, !i && fixe(q.bords.at(-1).nom)), fin = fixe(suite.nom) ? axe(par.get(b.nom + '.1') ?? rien, true) : axe(par.get(suite.nom + '.0') ?? rien, false);
+    if (fixe(b.nom) || b.verrou) return null;
+    const suite = q.bords[(i + 1) % n], avant = q.bords[(i + n - 1) % n], debut = avant.verrou ? rien : axe(par.get(b.nom + '.0') ?? rien, fixe(avant.nom)), fin = suite.verrou ? rien : fixe(suite.nom) ? axe(par.get(b.nom + '.1') ?? rien, true) : axe(par.get(suite.nom + '.0') ?? rien, false);
     const reperes = reperesDe(q, b), ranger = (l) => l.sort((u, v) => u[0] - v[0]).filter((o, k, t) => !k || o[0] - t[k - 1][0] > 1e-4), courbure = par.get(b.nom + '.milieu');
     const noeuds = ranger([[0, debut], ...reperes.filter(([k]) => k !== 'milieu').map(([k, t]) => [t, par.get(b.nom + '.' + k) ?? rien]), [1, fin], ...[...par.values()].filter((o) => o.bord === b.nom && typeof o.n === 'number' && o.n > 0 && o.n < 1).map((o) => [o.n, o])]);
     if (!courbure || !reperes.some(([k]) => k === 'milieu')) return noeuds;
     // Le creux d'une courbe accompagne ses bouts, puis s'écarte de ce qu'on a tiré.
-    const suit = (c) => souple(noeuds.map((o) => o[0]), noeuds.map((o) => o[1][c]))(0.5);
+    const suit = (c) => souple(noeuds.map((o) => o[0]), noeuds.map((o) => o[1][c]), platsDe(b))(0.5);
     return ranger([[0.5, { dx: suit('dx') + courbure.dx, dy: suit('dy') + courbure.dy }], ...noeuds.filter((o) => Math.abs(o[0] - 0.5) > 0.02)]);
   });
   q.bords.forEach((b, i) => {
     if (!plan[i] || plan[i].every(([, o]) => !o.dx && !o.dy)) return;
-    const ts = plan[i].map((o) => o[0]), X = souple(ts, plan[i].map((o) => o[1].dx)), Y = souple(ts, plan[i].map((o) => o[1].dy)), l = total(b);
+    const ts = plan[i].map((o) => o[0]), X = souple(ts, plan[i].map((o) => o[1].dx), platsDe(b)), Y = souple(ts, plan[i].map((o) => o[1].dy), platsDe(b)), l = total(b);
+    b.ecart = (t) => [X(t), Y(t)];
     b.reperes = reperesDe(q, b);
     const suivre = (v) => { const { t } = lireSur(b, v); return [v[0] + X(t), v[1] + Y(t)]; };
     if (b.nom === 'cote') { if (q.hancheCote) q.hancheCote = suivre(q.hancheCote); if (q.S) q.S = suivre(q.S); }
@@ -191,7 +219,7 @@ export const contourDe = (q) => q.bords.flatMap((b) => b.segs.flatMap((s, i) => 
 /** Le contour est-il simple, du bon côté du milieu et à l'endroit ? */
 function sain(q) {
   const c = contourDe(q), n = c.length, o = (a, b, d) => (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
-  if (!c.flat().every(Number.isFinite) || aire(c) < 60 || (q.zone !== 'jambe' && c.some((v) => v[0] < -0.02))) return false;
+  if (!c.flat().every(Number.isFinite) || aire(c) < (estForme(q.zone) ? 12 : 60) || (!['jambe', 'manche', 'revers'].includes(q.zone) && c.some((v) => v[0] < -0.02))) return false;
   for (let i = 0; i < n; i++) {
     const a = c[i], b = c[(i + 1) % n], x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
     for (let j = i + 2; j < n; j++) {
@@ -201,11 +229,17 @@ function sain(q) {
       if (o(a, b, d) * o(a, b, e) < 0 && o(d, e, a) * o(d, e, b) < 0) return false;
     }
   }
-  return q.bords.every((b) => fixe(b.nom) || total(b) > 1.5) && pincesDe(q).every((d) => d.t * d.longueurBord > 0.7 && (1 - d.t) * d.longueurBord > 0.7 && d.longueur > 2.5);
+  return q.bords.every((b) => fixe(b.nom) || b.verrou || total(b) > (q.zone === 'manche' ? 0.8 : 1.5)) && pincesDe(q).every((d) => d.t * d.longueurBord > 0.7 && (1 - d.t) * d.longueurBord > 0.7 && d.longueur > 2.5);
 }
 
 /** Remet d'accord les cotes que lisent les manches, le col, la ceinture et la 3D. */
 function accorder(q, p) {
+  if (estForme(q.zone)) {
+    const n = q.bords.length;
+    q.modifie = true;
+    q.bords.forEach((b, i) => { if (b.nom === 'milieu') b.segs = [[[...q.bords[(i + n - 1) % n].segs.at(-1).at(-1)], [...q.bords[(i + 1) % n].segs[0][0]]]]; });
+    return;
+  }
   const deb = (nom) => de(q, nom).segs[0][0];
   const haut = q.bords[0].segs[0][0], bas = de(q, q.zone === 'corsage' ? 'taille' : 'ourlet').segs.at(-1).at(-1), fente = de(q, 'fente');
   if (q.zone !== 'jambe') {
@@ -259,6 +293,13 @@ export function accorderTaille(hauts, bas) {
 
 /** Points liés : ceux qui tombent sur la même couture dans les autres pièces. */
 export function lies(o, demis) {
+  if (estForme(o.zone)) {
+    // Dessous de manche : le devant et le dos se cousent ensemble et se regardent en miroir.
+    const r = o.zone === 'manche' && { 'teteDos.0': ['dessous', 0], 'dessous.0': ['teteDos', 0], 'ourlet.0': ['dessousDos', 0], 'dessousDos.0': ['ourlet', 0] }[`${o.bord}.${o.n}`];
+    if (r) return [{ zone: 'manche', dos: false, bord: r[0], n: r[1], miroir: true }];
+    const autre = o.zone === 'manche' && { dessous: 'dessousDos', dessousDos: 'dessous' }[o.bord];
+    return autre ? [{ zone: 'manche', dos: false, bord: autre, n: typeof o.n === 'number' ? Math.round((1 - o.n) * 1000) / 1000 : o.n, miroir: true }] : [];
+  }
   const ailleurs = (zone, dos, bord, n) => ({ zone, dos, bord, n }), a = demis.map((q) => q.zone), l = [];
   const partage = { corsage: ['epaule', 'cote'], long: ['epaule', 'cote'], jupe: ['cote'], jambe: ['cote', 'entrejambe'] }[o.zone];
   const coin = { emmanchure: o.n === 0, ourlet: o.n === 0, fourche: o.n === 0, taille: o.n === 0 && o.zone === 'corsage' }[o.bord];
@@ -294,8 +335,39 @@ export function ecarts(demis, seuil = 0.3) {
   return l;
 }
 
+/**
+ * La manche entre-t-elle dans l'emmanchure, et le bras dans la manche ? Vérifié seulement quand elle a été dessinée.
+ * signe : +1 si la longueur mesurée est trop grande, -1 si elle est trop courte ; libre : rien à égaliser d'un clic.
+ */
+export function ecartsManche(M, p, seuil = 0.3) {
+  if (!M?.modifie) return [];
+  const l = [], ballon = p.manche === 'ballon', aisance = ballon ? 1.45 : 1.05, dire = (o) => l.push({ zone: 'manche', signe: 1, ...o });
+  const somme = (v) => v[0] + v[1], mesures = [[M.tete[0], M.emmanchure[0], false, ' devant'], [M.tete[1], M.emmanchure[1], true, ' dos'], [somme(M.tete), somme(M.emmanchure), undefined, '']];
+  const etat = ([t, E]) => (t < E * (ballon ? 1.1 : 1) - 0.05 ? -1 : !ballon && t > E * 1.09 ? 1 : 0), cotes = mesures.slice(0, 2).map(etat);
+  // Les deux moitiés ont le même défaut : une seule remarque, sur toute la tête.
+  for (const m of seuil === 0 ? mesures : cotes[0] && cotes[0] === cotes[1] ? [mesures[2]] : mesures.slice(0, 2)) {
+    const [t, E, dos, cote] = m, v = t - E * aisance, e = etat(m);
+    if (seuil === 0) dire({ bord: 'tete', dos, ecart: Math.abs(v), signe: Math.sign(v) || 1 });
+    else if (e) dire({ bord: 'tete', dos, ecart: Math.abs(v), signe: e, texte: e < 0 ? `Tête de manche${cote} trop courte de ${fmt((ballon ? 1.1 : 1) * E - t)} cm` : `Tête de manche${cote} : ${fmt(t - E)} cm à froncer` });
+  }
+  const d = total(de(M, 'dessousDos')) - total(de(M, 'dessous'));
+  if (Math.abs(d) > seuil || !seuil) dire({ bord: 'dessous', ecart: Math.abs(d), signe: Math.sign(d) || 1, texte: `Dessous de manche : ${fmt(Math.abs(d))} cm de plus ${d > 0 ? 'au dos' : 'devant'}` });
+  if (!seuil) return l;
+  if (M.W < p.bras + 2) dire({ bord: 'bras', libre: true, texte: `Manche trop étroite : ${fmt(M.W)} cm pour un bras de ${fmt(p.bras)} cm` });
+  const bas = total(de(M, 'ourlet')), besoin = M.poignet || M.tourBas + 2;
+  if (bas < besoin) dire({ bord: 'bas', libre: true, texte: M.poignet ? `Bas de manche : ${fmt(besoin - bas)} cm de moins que le poignet` : `Bas de manche trop étroit : ${fmt(bas)} cm, il en faut ${fmt(besoin)}` });
+  return l;
+}
+
 /** Point à bouger, et dans quel sens, pour rendre une couture égale : le dos suit le devant, le bas suit le haut. */
 export function remede(e, demis) {
+  if (e.zone === 'manche') {
+    // Toute la tête : on baisse ou on remonte son sommet. Une seule moitié : on déplace son dessous de bras.
+    if (e.bord === 'tete' && e.dos === undefined) return { o: { zone: 'manche', dos: false, bord: 'teteDevant', n: 0 }, u: [0, e.signe] };
+    if (e.bord === 'tete') return { o: { zone: 'manche', dos: false, bord: e.dos ? 'teteDos' : 'dessous', n: 0 }, u: [(e.dos ? 1 : -1) * e.signe, 0] };
+    const s = de(demis.find((d) => d.zone === 'manche'), 'dessousDos').segs[0], v = unitaire(s[1], s[0]);
+    return { o: { zone: 'manche', dos: false, bord: 'dessousDos', n: 0 }, u: [-v[0] * e.signe, -v[1] * e.signe] };
+  }
   if (e.bord === 'taille') { const o = { zone: 'jupe', dos: e.dos, bord: 'cote', n: 0 }; return { o, u: [e.long === 'bas' ? -1 : 1, 0] }; }
   const q = demis.find((d) => d.zone === e.zone && d.dos), s = de(q, e.bord).segs.at(-1), v = unitaire(s.at(-2), s.at(-1)), k = e.long === 'dos' ? -1 : 1;
   const o = { zone: e.zone, dos: true, n: 0, bord: { epaule: 'emmanchure', cote: e.zone === 'corsage' ? 'taille' : 'ourlet', entrejambe: 'ourlet' }[e.bord] };
@@ -373,7 +445,7 @@ function trancher(piece, q, g, p) {
   const bx = boite(dA), travers = bx.l > bx.h, prises = [ea.pince?.cle, eb.pince?.cle];
   const centre = (l) => { const c = l.flatMap((o) => o.pts), o = boite(c); return travers ? (o.y0 + o.y1) / 2 : (o.x0 + o.x1) / 2; }, premier = centre(listes[0]) < centre(listes[1]);
   return listes.map((bords, i) => {
-    const couture = bords.flatMap((o) => o.pts), nom = (i === 0) === premier ? (travers ? 'haut' : 'milieu') : travers ? 'bas' : 'côté';
+    const couture = bords.flatMap((o) => o.pts), manche = q.zone === 'manche', nom = (i === 0) === premier ? (travers ? 'haut' : manche ? 'dos' : 'milieu') : travers ? 'bas' : manche ? 'devant' : 'côté';
     if (Math.abs(aire(couture)) < 25) return null;
     const sur = (v) => couture.some((u, k) => { const w = couture[(k + 1) % couture.length], l = dist(u, w), f = l ? borne(((v[0] - u[0]) * (w[0] - u[0]) + (v[1] - u[1]) * (w[1] - u[1])) / l / l, 0, 1) : 0; return dist(v, lerp(u, w, f)) < 0.08; });
     const m = bords.filter((o) => o.nom === 'milieu' && longueur(o.pts) > 1).flatMap((o) => o.pts), central = m.length > 0, moitie = bords.at(-1).pts, c = pointA(moitie, longueur(moitie) / 2), c2 = pointA(moitie, longueur(moitie) / 2 + 0.2), u = unitaire(c, c2);
@@ -382,7 +454,7 @@ function trancher(piece, q, g, p) {
     return {
       ...piece, id: `${piece.id}~${i}${(piece.id.match(/~/g) ?? []).length}`, titre: `${piece.titre}, ${nom}`, consigne: central ? piece.consigne : 'Couper 2 fois, en miroir', bords, couture, coupe: contourCoupe(bords), avant: undefined,
       crans, pinces: piece.pinces.filter((o) => !(o.cle && prises.includes(o.cle)) && sur(o.A)), losanges: (piece.losanges ?? []).filter((o) => dedans([o.haut[0], o.gauche[1]], couture)), lignes: (piece.lignes ?? []).filter((o) => o.pts.every((v) => dedans(v, couture) || sur(v))),
-      pli: piece.pli && central ? [[0, Math.min(...ys) + 1.5], [0, Math.max(...ys) - 1.5]] : null, droitFil: fil, notes: central ? piece.notes : [], etroit: true, sobre: boite(couture).h < 24,
+      pli: piece.pli && central ? [[0, Math.min(...ys) + 1.5], [0, Math.max(...ys) - 1.5]] : null, droitFil: fil, notes: central ? piece.notes : manche ? piece.notes.filter((n) => bords.some((o) => (/bas/.test(n) ? o.nom === 'ourlet' : /^tete/.test(o.nom)))) : [], etroit: true, sobre: boite(couture).h < 24,
       ...(place < 15 && h > 16 ? { vertical: true, texte: [fil[0][0] + 1.4, fil[1][1] - 0.5] } : { texte: [fil[0][0] + 1.2, debout], petit: place < 15 }),
     };
   });
@@ -409,7 +481,7 @@ function droitFil(c, x0) {
 /** Applique les découpes aux pièces finies. Rend, pour chacune, sa ligne à dessiner en 3D, ou null si elle ne tient pas. */
 export function appliquerDecoupes(pieces, demis, p, liste) {
   const noms = new Map(pieces.map((q) => [q.id, q.titre])), lignes = liste.map((d) => {
-    const q = demis.find((o) => o.zone === d.zone && o.dos === d.dos), g = q && ligneDecoupe(q, d), id = (d.zone === 'corsage' || d.zone === 'long' ? 'corsage-' : '') + (d.dos ? 'dos' : 'devant');
+    const q = demis.find((o) => o.zone === d.zone && o.dos === d.dos), g = q && ligneDecoupe(q, d), id = d.zone === 'manche' ? 'manche' : (d.zone === 'corsage' || d.zone === 'long' ? 'corsage-' : '') + (d.dos ? 'dos' : 'devant');
     if (!g || (q.fronce && [d.a.bord, d.b.bord].includes('taille'))) return null;
     for (let i = 0; i < pieces.length; i++) {
       if (pieces[i].id.split('~')[0] !== id) continue;
@@ -432,6 +504,12 @@ export function appliquerDecoupes(pieces, demis, p, liste) {
 export function modelesDecoupe(q, p) {
   const o = { zone: q.zone, dos: q.dos, dx: 0, dy: 0 }, l = [], t = (bord, y) => { const b = de(q, bord), s = b.segs.flat(), i = s.findIndex((v, k) => k && (s[k - 1][1] - y) * (v[1] - y) <= 0); return i > 0 ? lireSur(b, lerp(s[i - 1], s[i], (y - s[i - 1][1]) / (s[i][1] - s[i - 1][1] || 1))).t : null; };
   const barre = (cle, nom, bord, y, creux = 0) => { const a = t('milieu', y), b = t(bord, y); if (a !== null && b !== null) l.push({ cle, nom, decoupe: { ...o, a: { bord: 'milieu', t: a }, b: { bord, t: b }, dy: creux } }); };
+  if (q.zone === 'manche') {
+    l.push({ cle: 'deux', nom: 'En deux parties', decoupe: { ...o, a: { bord: 'teteDos', t: 0.5 }, b: { bord: 'ourlet', t: 0.76 }, dx: -0.5 } });
+    l.push({ cle: 'panneau', nom: 'De haut en bas', decoupe: { ...o, a: { bord: 'teteDevant', t: 0.03 }, b: { bord: 'ourlet', t: 0.5 } } });
+    l.push({ cle: 'coude', nom: 'En travers', decoupe: { ...o, a: { bord: 'dessousDos', t: 0.5 }, b: { bord: 'dessous', t: 0.5 } } });
+    return l;
+  }
   if (q.zone === 'corsage' || q.zone === 'long') {
     const poitrine = pincesDe(q).find((d) => d.cle === 'cote.0'), taille = pincesDe(q).find((d) => d.bord === 'taille'), bas = q.zone === 'long' ? 'ourlet' : 'taille';
     barre('empiecement', 'Empiècement', 'emmanchure', q.tip[1] + (q.P[1] - q.tip[1]) * (q.dos ? 0.4 : 0.35));
@@ -454,4 +532,4 @@ export function modelesDecoupe(q, p) {
 
 /** Nom d'une découpe d'après ses bouts. */
 export const nomDecoupe = (d) => `${BORD[d.a.bord]} à ${BORD[d.b.bord].toLowerCase()}`;
-export const direEcart = (e) => `${e.nom} : ${fmt(e.ecart)} cm de plus ${{ dos: 'au dos', devant: 'devant', bas: 'en bas', haut: 'en haut' }[e.long]}`;
+export const direEcart = (e) => e.texte ?? `${e.nom} : ${fmt(e.ecart)} cm de plus ${{ dos: 'au dos', devant: 'devant', bas: 'en bas', haut: 'en haut' }[e.long]}`;

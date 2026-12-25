@@ -291,8 +291,11 @@ export function mailler(patron, corps, pas = 2) {
   if (M) {
     const dessous = graduer([], longueur(M.bords[2].segs[0]), pas);
     const m = mailleDemi(M, { teteDos: emmanchures[1].map((v) => 1 - v).reverse(), teteDevant: emmanchures[0], dessous, dessousDos: dessous.map((v) => 1 - v).reverse() }, pas);
+    // Manche dessinée : sa largeur à chaque hauteur se lit sur les coutures de dessous.
+    const largeurs = (y) => [Math.max(1, bordA(M, ['dessous'], Math.max(y, M.h))), Math.max(1, -bordA(M, ['dessousDos'], Math.max(y, M.h)))];
     bras = [1, -1].map((s) => {
       const pc = poser(m, 'manche', false, s, ([x, y]) => {
+        if (M.modifie) { const [a, b] = largeurs(y), W = a + b; return corps.bras.lieu(y - 4, Math.max(-1, Math.min(1, x / (x > 0 ? a : b))) * Math.PI, Math.max(W / 2 / Math.PI, corps.bras.rayon(y) + 0.5)); }
         const c = Math.max(0, y - M.h) / Math.max(1, M.L - M.h), W = M.W + (M.bas - M.W) * c, a = Math.max(-1, Math.min(1, x / (x > 0 ? M.l[0] * (W / M.W) : M.l[1] * (W / M.W)))) * Math.PI;
         const r = Math.max(W / 2 / Math.PI, corps.bras.rayon(y) + 0.5), u = y - 4;
         return corps.bras.lieu(u, a, r);
@@ -352,9 +355,9 @@ export function mailler(patron, corps, pas = 2) {
   // Ruban droit cousu sur une suite de points : pied de col et poignets.
   const ruban = (nom, dos, signe, ids, abs, large, rangs, depart, decal, base) => {
     const n = ids.length, pts = [], tris = [], lieu = ids.map((g) => [pos[3 * g] * signe, pos[3 * g + 1], pos[3 * g + 2]]);
-    for (let r = 0; r <= rangs; r++) for (const v of abs) pts.push([v, (large * r) / rangs]);
+    for (let r = 0; r <= rangs; r++) abs.forEach((v, i) => pts.push([v, ((large[i] ?? large) * r) / rangs]));
     for (let r = 0; r < rangs; r++) for (let i = 0; i < n - 1; i++) { const a = r * n + i, b = a + 1, c = a + n, d = c + 1; if ((i + r) % 2) tris.push([a, b, d], [a, d, c]); else tris.push([a, b, c], [b, d, c]); }
-    const pc = poser({ pts, tris }, nom, dos, signe, (_, i) => depart(lieu[i % n], Math.floor(i / n) / rangs), decal);
+    const pc = poser({ pts, tris }, nom, dos, signe, (_, i) => depart(lieu[i % n], Math.floor(i / n) / rangs, i % n), decal);
     const rang = (r) => Array.from({ length: n }, (_, i) => pc.base + r * n + i);
     ids.forEach((g, i) => souder(g, pc.base + i));
     pc.raide = true;
@@ -369,11 +372,13 @@ export function mailler(patron, corps, pas = 2) {
     tombant = { colonnes: colonnes.length, pieds: colonnes.map((f) => f.h), lies: colonnes.flatMap((f) => attacher(f.pc, Array.from({ length: RANGS_COL }, (_, j) => lerp(f.a, f.b, j / (RANGS_COL - 1))))) };
   } else if (patron.col) {
     // Du milieu dos au milieu devant, en suivant l'encolure cousue.
-    const h = patron.col.h, cols = [0, 1].map((s) => {
+    const { hauteurs: H, h: h0 } = patron.col, cols = [0, 1].map((s) => {
       const d = hauts[1][s], a = hauts[0][s], ids = [...d.bord.encolure.map((g) => d.base + g), ...[...a.bord.encolure].reverse().slice(1).map((g) => a.base + g)];
       const abs = [0], loc = [...d.bord.encolure.map((g) => d.pts[g])], loc2 = [...a.bord.encolure].reverse().map((g) => a.pts[g]);
       for (const l of [loc, loc2]) for (let i = 1; i < l.length; i++) abs.push(abs.at(-1) + dist(l[i - 1], l[i]));
-      const r = ruban('pied', true, d.signe, ids, abs, h, 3, ([x, y, z], v) => [x * (1 - 0.04 * v), y + h * v, z * (1 - 0.04 * v)], [0, (corsage[0].base ?? 40) + 12]);
+      // Un col droit dessiné à la main n'a plus la même hauteur partout.
+      const haut = abs.map((v) => { if (!H) return h0; const k = (v / abs.at(-1)) * (H.length - 1), i = Math.min(H.length - 2, Math.floor(k)); return H[i] + (H[i + 1] - H[i]) * (k - i); });
+      const r = ruban('pied', true, d.signe, ids, abs, haut, 3, ([x, y, z], v, i) => [x * (1 - 0.04 * v), y + haut[i] * v, z * (1 - 0.04 * v)], [0, (corsage[0].base ?? 40) + 12]);
       r.pc.sens = 1; // le haut du ruban est compté vers le bas de la feuille
       return r;
     });

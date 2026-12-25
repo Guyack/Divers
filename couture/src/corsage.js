@@ -3,7 +3,7 @@
 import { cranEmmanchure, appliquer, bezier, couper, courbeTangente, croiser, dist, lerp, longueur, pivot, tourner, unitaire } from './geom.js';
 import { auPli, chapeau, colDebout, consigneMilieu, contourCoupe, court, fmt, manteau, margeMilieu, rogner, sansPince } from './jupe.js';
 import { modifier } from './libre.js';
-import { bordsDevant, lignesDevant, parDessus, tracerRevers } from './manteau.js';
+import { bordsDevant, lignesDevant, parDessus, dessinerRevers, tracerRevers } from './manteau.js';
 
 const rad = (d) => (d * Math.PI) / 180;
 
@@ -188,6 +188,7 @@ export function tracerLong(p) {
   if (manteau(p)) p = parDessus(p);
   const essai = demi(p, true, 0), dos = demi(p, true, 0, undefined, {}), devant = demi(p, false, 0, dist(essai.P, dos.S), { total: dos.total });
   modifier([devant, dos], p);
+  if (devant.revers) devant.revers = dessinerRevers(devant.revers, p);
   return { devant, dos, pieces: [piece(devant, p), piece(dos, p)], tourPoitrine: p.poitrine + p.aisancePoitrine, biais: biais(p, devant, dos), tourBas: 2 * (longueur(devant.ourlet) + longueur(dos.ourlet)) };
 }
 
