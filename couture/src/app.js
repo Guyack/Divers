@@ -40,6 +40,7 @@ const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline',
 /** Vêtements d'une même famille : on garde les manches, le col et la longueur en passant de l'un à l'autre. */
 const FAMILLE = ['jupe', 'robe', 'trapeze', 'haut', 'top'];
 const CURSEURS = [['largeurBas', 'Tour du bas de jambe', 'cm', 1], ['evasement', 'Évasement', '°', 1], ['longueur', 'Longueur sous la taille', 'cm', 1], ['aisanceHanches', 'Aisance aux hanches', 'cm', 0.5], ['fronces', 'Ampleur des fronces', '×', 0.1], ['fente', 'Fente au dos', 'cm', 1], ['volant', 'Volant en bas', 'cm', 1], ['ampleurVolant', 'Ampleur du volant', '×', 0.1]];
+const LIEN = [['serrage', 'Aisance sous la ceinture', 'cm', 1]];
 const MANCHE = [['longueurManche', 'Longueur depuis l’épaule', 'cm', 1]];
 const HAUT = [['cassure', 'Croisement des revers, au-dessus de la taille', 'cm', 1], ['decolleteDevant', 'Décolleté devant', 'cm', 0.5], ['decolleteDos', 'Décolleté dos', 'cm', 0.5], ['echancrure', 'Ouverture vers l’épaule', 'cm', 0.5], ['aisancePoitrine', 'Aisance à la poitrine', 'cm', 0.5]];
 const MESURES = [['poitrine', 'Tour de poitrine', 1], ['taille', 'Tour de taille'], ['hanches', 'Tour de hanches'], ['hautHanches', 'Hauteur taille-hanches'], ['aisanceTaille', 'Aisance à la taille'], ['ceinture', 'Hauteur de ceinture', 0], ['montant', 'Hauteur de montant', 2], ['cuisse', 'Tour de cuisse', 2]];
@@ -87,6 +88,7 @@ $('genres').innerHTML = boutons(Object.fromEntries(Object.entries(GENRES).map(([
 $('jambes').innerHTML = boutons(Object.fromEntries(Object.keys(JAMBES.pantalon).map((k) => [k, k])), 'jambe');
 for (const e of document.querySelectorAll('[data-choix]')) e.innerHTML = Object.entries(CHOIX[e.dataset.choix]).map(([v, t]) => `<button type="button" data-cle="${e.dataset.choix}" data-valeur="${v}">${t}</button>`).join('');
 $('g-manche').innerHTML = MANCHE.map(curseur).join('');
+$('g-lien').innerHTML = LIEN.map(curseur).join('');
 $('formes').innerHTML = boutons(Object.fromEntries(Object.keys(FORMES).map((f) => [f, f])), 'forme');
 $('g-forme').innerHTML = CURSEURS.map(curseur).join('');
 $('g-encolure').innerHTML = HAUT.map(curseur).join('');
@@ -155,7 +157,7 @@ function afficher() {
   echantillons();
   $('sens').checked = etat.sens; $('doublure').checked = etat.doublure;
   $('evasement').max = sansTaille(etat.vetement) ? 24 : BORNES.evasement[1]; $('evasement').value = etat.evasement;
-  for (const [k, , u] of [...CURSEURS, ...HAUT, ...MANCHE]) $('o-' + k).textContent = ['fente', 'volant'].includes(k) && !etat[k] ? 'sans' : u === '×' ? `× ${fmt(etat[k])}` : `${fmt(etat[k])}${u === '°' ? '°' : ' ' + u}`;
+  for (const [k, , u] of [...CURSEURS, ...HAUT, ...MANCHE, ...LIEN]) $('o-' + k).textContent = ['fente', 'volant'].includes(k) && !etat[k] ? 'sans' : u === '×' ? `× ${fmt(etat[k])}` : `${fmt(etat[k])}${u === '°' ? '°' : ' ' + u}`;
   const droit = sansTaille(etat.vetement);
   presser('[data-forme]', (b) => Object.entries(FORMES[b.dataset.forme]).every(([k, v]) => (k === 'fente' && (!POSSIBLE.fente(etat) || b.dataset.forme !== 'Droite')) || etat[k] === (k === 'evasement' && droit ? Math.min(v, 24) : v)));
   for (const b of document.querySelectorAll('[data-forme]')) b.hidden = droit && ['Demi-cercle', 'Froncée'].includes(b.dataset.forme);
@@ -445,7 +447,7 @@ $('modifier').addEventListener('click', () => editeur.ouvrir(true));
 $('modifier2').addEventListener('click', () => { editeur.ouvrir(true); if (scrollY) scrollTo(0, 0); });
 // Ajuster sur le mannequin : des poignées à tirer, sur le vêtement ou sur le corps.
 const repos = () => (!ajuste ? 'Glissez pour tourner' : mode === 'pince' ? 'Touchez le tissu à pincer' : 'Tirez une poignée');
-const PAS = Object.fromEntries([...CURSEURS, ...MANCHE, ...HAUT].map(([k, , , pas]) => [k, pas]));
+const PAS = Object.fromEntries([...CURSEURS, ...MANCHE, ...LIEN, ...HAUT].map(([k, , , pas]) => [k, pas]));
 const limites = ({ cle, i, min = -Infinity }) => (i !== undefined ? { min: (cle === 'prise' ? PRISE : LONG)[0], max: (cle === 'prise' ? PRISE : LONG)[1], pas: cle === 'prise' ? 0.5 : 1 } : { min: Math.max(min, +$(cle).min), max: +$(cle).max, pas: PAS[cle] ?? 0.5 });
 const vaut = (h) => (h.i !== undefined ? etat.pincements[h.i]?.[h.cle] ?? 0 : Math.max(etat[h.cle], h.min ?? -Infinity));
 /** Réglage à changer pour donner v à une poignée, et état à remettre pour l'annuler. */

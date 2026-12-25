@@ -459,10 +459,10 @@ export function mailler(patron, corps, pas = 2) {
   const manchettes = bras && M.manchette ? bras.flatMap((pc) => attacher(pc, M.manchette)) : []; // petits boutons du bas de manche
   const surpiqures = patron.traits.flatMap((t) => (t.seul ? zones[t.zone][0].slice(0, 1) : zones[t.zone][0]).map((pc) => attacher(pc, reechantillonner(t.pts, 40))));
 
-  // Ceinture nouée : elle serre le tissu dans une bande à la taille, sans le comprimer plus que d'un cinquième.
+  // Ceinture nouée : elle serre le tissu dans une bande à la taille, sans le froncer de plus d'un quart.
   let serre = null;
   if (patron.lien) {
-    const corpsT = corps.tour(0), tour = Math.max(corpsT + (manteau(p) ? 11 : 3), corsage.reduce((s, q) => s + 2 * q.S[0], 0) * 0.82), k = tour / corpsT, n = 180;
+    const corpsT = corps.tour(0), tour = Math.max(corpsT + p.serrage, corsage.reduce((s, q) => s + 2 * q.S[0], 0) * 0.74), k = tour / corpsT, n = 180;
     serre = { h: patron.lien.h / 2, k, rayons: Array.from({ length: n + 1 }, (_, i) => Math.hypot(...corps.surface(0, (i / n) * Math.PI))), tour };
   }
 

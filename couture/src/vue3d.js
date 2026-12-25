@@ -247,7 +247,7 @@ export function creerVue(conteneur) {
     const partie = { ceinture: 'ceinture', pied: 'col', manche: 'manche', poignet: 'poignet', volant: 'volant', bordcote: 'bordcote' }, lequel = (k) => (contrastes.has(k) ? 1 : 0);
     jupe.geometry.clearGroups(); rapportes.geometry.clearGroups();
     maille.pieces.forEach((p, i) => jupe.geometry.addGroup(data.s.groupes[i].debut, data.s.groupes[i].nombre, lequel(partie[p.nom] ?? (p.nom === 'jupe' && maille.pieces.some((q) => q.nom === 'corsage') ? 'bas' : null))));
-    for (const a of maille.ajouts) rapportes.geometry.addGroup(a.debut, a.nombre, lequel(a.id));
+    for (const a of maille.ajouts) if (a.id !== 'empiecement' || contrastes.has('empiecement')) rapportes.geometry.addGroup(a.debut, a.nombre, lequel(a.id));
     col.material = etoffes[lequel('col')]; lien.material = etoffes[lequel('lien')];
     jupe.material = tendu ? mTension : etoffes;
     velouter();

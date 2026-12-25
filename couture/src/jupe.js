@@ -38,7 +38,7 @@ export const DEFAUT = {
   aisancePoitrine: 4, aisanceTaille: 1, aisanceHanches: 4, evasement: 12, fente: 0,
   decolleteDevant: 2, decolleteDos: 0, echancrure: 1,
   fronces: 2, volant: 0, ampleurVolant: 1.6, longueurManche: 24, largeurBas: 40,
-  cassure: 14,
+  cassure: 14, serrage: 11,
   ceinture: 4, marge: 1, margeDos: 2, ourlet: 3,
 };
 
@@ -49,13 +49,13 @@ export const BORNES = {
   aisancePoitrine: [0, 20], aisanceTaille: [0, 6], aisanceHanches: [0, 16], evasement: [0, 60], fente: [0, 40],
   decolleteDevant: [0, 20], decolleteDos: [0, 22], echancrure: [0, 6],
   fronces: [1.3, 2.5], volant: [0, 35], ampleurVolant: [1.2, 2.5], longueurManche: [18, 70], largeurBas: [26, 90],
-  cassure: [0, 22],
+  cassure: [0, 22], serrage: [2, 20],
   ceinture: [2, 8], marge: [0, 3], margeDos: [0, 4], ourlet: [0, 8],
 };
 
 export const VETEMENTS = { jupe: 'Jupe', robe: 'Robe', trapeze: 'Robe trapèze', haut: 'Haut à basque', top: 'Top droit', chemise: 'Chemise', tshirt: 'T-shirt', gilet: 'Gilet', sweat: 'Sweat', veste: 'Veste', manteau: 'Manteau', pantalon: 'Pantalon', short: 'Short' };
 export const GENRES = {
-  femme: { nom: 'Femme', tailles: TAILLES, milieu: 40, vetements: ['jupe', 'robe', 'trapeze', 'haut', 'top', 'chemise', 'tshirt', 'sweat', 'veste', 'manteau', 'pantalon', 'short'] },
+  femme: { nom: 'Femme', tailles: TAILLES, milieu: 40, vetements: ['jupe', 'robe', 'trapeze', 'haut', 'top', 'chemise', 'tshirt', 'sweat', 'gilet', 'veste', 'manteau', 'pantalon', 'short'] },
   homme: { nom: 'Homme', tailles: TAILLES_HOMME, milieu: 50, vetements: ['chemise', 'tshirt', 'sweat', 'gilet', 'veste', 'manteau', 'pantalon', 'short'] },
 };
 export const ENCOLURES = { rond: 'Ronde', v: 'En V', carre: 'Carrée', bateau: 'Bateau', coeur: 'Cœur' };
@@ -108,7 +108,7 @@ export const colLibre = (p) => !colDebout(p) && p.col !== 'tailleur';
 /** Ce réglage chiffré agit-il sur ce vêtement ? */
 export const UTILE = {
   largeurBas: (p) => jambes(p.vetement), evasement: (p) => p.bas !== 'fronce' && !jambes(p.vetement), fronces: (p) => p.bas === 'fronce',
-  ampleurVolant: (p) => p.volant > 0, longueurManche: (p) => p.manche !== 'sans', cassure: (p) => p.col === 'tailleur',
+  ampleurVolant: (p) => p.volant > 0, longueurManche: (p) => p.manche !== 'sans', cassure: (p) => p.col === 'tailleur', serrage: (p) => p.lien === 'nouer',
   decolleteDevant: colLibre, decolleteDos: colLibre, echancrure: colLibre,
 };
 /** Une valeur précise d'une option est-elle disponible ? */
@@ -127,9 +127,9 @@ export function permis(p, cle, v) {
 }
 /** Réglages de départ d'un vêtement, selon la personne. */
 export function depart(vetement, genre, hh = 20) {
-  const h = genre === 'homme', base = { vetement, manche: 'sans', col: 'sans', ouverture: 'dos', poches: 'sans', volant: 0, fente: 0, bas: 'lisse', evasement: 12, formeEncolure: 'rond', decolleteDevant: 2, decolleteDos: 0, echancrure: 1, aisancePoitrine: 4, aisanceHanches: 4, longueur: 60, longueurManche: 24, empiecement: 'sans', lien: 'sans', pan: 'droit', doublure: false, boutonnage: 'droit', cassure: 14 };
+  const h = genre === 'homme', base = { vetement, manche: 'sans', col: 'sans', ouverture: 'dos', poches: 'sans', volant: 0, fente: 0, bas: 'lisse', evasement: 12, formeEncolure: 'rond', decolleteDevant: 2, decolleteDos: 0, echancrure: 1, aisancePoitrine: 4, aisanceHanches: 4, longueur: 60, longueurManche: 24, empiecement: 'sans', lien: 'sans', serrage: 11, pan: 'droit', doublure: false, boutonnage: 'droit', cassure: 14 };
   return { ...base, ...{
-    haut: { longueur: hh + 1 }, top: { longueur: hh + 4, aisancePoitrine: 8 }, trapeze: { aisancePoitrine: 8 },
+    haut: { longueur: hh + 1 }, top: { longueur: hh + 4, aisancePoitrine: 8 }, trapeze: { aisancePoitrine: 8, serrage: 3 },
     chemise: { empiecement: 'epaules', pan: 'arrondi', longueur: hh + (h ? 12 : 9), aisancePoitrine: h ? 14 : 10, evasement: h ? 0 : 6, manche: 'poignet', longueurManche: h ? 63 : 58, col: 'chemise', ouverture: 'devant', poches: h ? 'plaquees' : 'sans' },
     tshirt: { longueur: hh + 5, aisancePoitrine: h ? 10 : 8, evasement: h ? 0 : 4, manche: 'droite', longueurManche: h ? 24 : 20, decolleteDevant: 1 },
     sweat: { longueur: hh + (h ? 10 : 8), aisancePoitrine: h ? 18 : 14, aisanceHanches: h ? 14 : 10, evasement: 0, manche: 'cotes', longueurManche: h ? 65 : 60, col: 'capuche', poches: 'kangourou', decolleteDevant: 1 },

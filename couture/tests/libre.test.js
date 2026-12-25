@@ -11,7 +11,7 @@ import { verifierTombe } from './tombe.js';
 const modele = (vetement, genre = 'femme', plus = {}) => ({ genre, ...mesuresStandard(genre === 'homme' ? 50 : 40, genre), ...depart(vetement, genre), ...plus });
 const VIDE = { points: [], pinces: [], decoupes: [] };
 const demi = (r, zone, dos) => r.demis.find((q) => q.zone === zone && q.dos === dos);
-const tout = [['jupe'], ['robe'], ['trapeze'], ['haut'], ['top'], ['chemise'], ['tshirt'], ['manteau'], ['pantalon'], ['chemise', 'homme'], ['gilet', 'homme'], ['pantalon', 'homme']];
+const tout = [['jupe'], ['robe'], ['trapeze'], ['haut'], ['top'], ['chemise'], ['tshirt'], ['manteau'], ['pantalon'], ['chemise', 'homme'], ['gilet', 'homme'], ['gilet'], ['pantalon', 'homme']];
 const avec = (o, l) => tracer({ ...o, libre: { ...VIDE, ...l } });
 
 test('un point déplacé avec son voisin garde les coutures égales', () => {

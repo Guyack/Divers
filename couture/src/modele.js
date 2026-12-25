@@ -12,7 +12,7 @@ import { faire, placerBoutons, quartVolant, tracerBande, tracerBordCote, tracerC
 /** Parties qu'on peut couper dans une autre couleur, et les pièces qu'elles regroupent. */
 export const PARTIES = {
   col: ['Col', 'col', 'pied', 'bande', 'capuche'], manche: ['Manches', 'manche', 'manche-dessous'], poignet: ['Poignets', 'poignet', 'bracelet'], patte: ['Patte de boutonnage', 'patte'],
-  revers: ['Revers', 'revers'], poche: ['Poches', 'poche', 'rabat'], ceinture: ['Ceinture', 'ceinture'], lien: ['Ceinture à nouer', 'lien', 'passant'], bordcote: ['Bord-côte', 'bordcote'], volant: ['Volant', 'volant'], bas: ['Bas', 'devant', 'dos'],
+  empiecement: ['Empiècement', 'empiecement'], revers: ['Revers', 'revers'], poche: ['Poches', 'poche', 'rabat'], ceinture: ['Ceinture', 'ceinture'], lien: ['Ceinture à nouer', 'lien', 'passant'], bordcote: ['Bord-côte', 'bordcote'], volant: ['Volant', 'volant'], bas: ['Bas', 'devant', 'dos'],
 };
 /** Partie d'une pièce ; le bas ne se détache que s'il est coupé séparément du haut. */
 export function partieDe(patron, id) {
@@ -102,6 +102,7 @@ export function tracer(reglages) {
   r.dessin = [...b.demis.filter((q) => q.zone !== 'volant'), ...(r.manche ? [r.manche] : []), ...(r.manche?.sous ? [r.manche.sous] : []), ...(r.col?.formes ?? plats), ...(haut?.devant.revers ? [haut.devant.revers.forme] : [])];
   if (p.lien === 'nouer') { r.lien = tracerLien(p); pieces.push(...r.lien.pieces); }
   if (p.empiecement !== 'sans') r.empiecement = appliquerEmpiecement(pieces, haut.devant, haut.dos, p);
+  if (r.empiecement) ajouts.push(...r.empiecement.ajouts);
   r.decoupes = appliquerDecoupes(pieces, r.dessin, p, libre.decoupes);
   if (r.empiecement && p.empiecement === 'pli') ouvrirPli(pieces, r.empiecement);
   r.principales = pieces.filter((q) => /^(corsage-)?(devant|dos)(~|$)/.test(q.id));

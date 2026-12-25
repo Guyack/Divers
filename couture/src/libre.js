@@ -536,7 +536,9 @@ export function appliquerEmpiecement(pieces, devant, dos, p) {
   pieces[rang('corsage-dos')] = B.reste;
   if (A) pieces[rang('corsage-devant')] = A.reste;
   pieces.splice(rang('corsage-dos') + 1, 0, piece);
-  return { avance: !!A, lignes: [{ zone: 'long', dos: true, pts: B.pts }, ...(A ? [{ zone: 'long', dos: false, pts: A.pts }] : [])] };
+  // En 3D, un empiècement d'une autre couleur se pose sur le corps, qui reste maillé d'une pièce.
+  const pose = (o, dos) => ({ zone: 'long', id: 'empiecement', dos, contour: net(o.haut.couture), fil: [], piqures: [{ pts: nom(o.haut, 'decoupe').pts, d: [0.25] }] });
+  return { avance: !!A, ajouts: B.haut.pinces.length ? [] : [pose(B, true), ...(A ? [pose(A, false)] : [])], lignes: [{ zone: 'long', dos: true, pts: B.pts }, ...(A ? [{ zone: 'long', dos: false, pts: A.pts }] : [])] };
 }
 
 const PLI = 2; // le dos reçoit 2 cm de plus de chaque côté du milieu

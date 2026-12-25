@@ -212,7 +212,7 @@ export function tracerBande(p, devant, dos) {
 
 /** Ceinture à nouer : cousue en tube, taillée en deux moitiés qui se joignent au milieu dos, avec ses passants. */
 export function tracerLien(p) {
-  const h = 5, tour = p.taille + (manteau(p) ? 14 : 5), l = Math.round((tour + (manteau(p) ? 95 : 80)) / 2), m = [p.marge, p.marge, p.marge, p.marge];
+  const h = 5, tour = p.taille + p.serrage + 3, l = Math.round((tour + (manteau(p) ? 95 : 80)) / 2), m = [p.marge, p.marge, p.marge, p.marge];
   return { h, tour, pieces: [
     rectangle(2 * h, l, m, { id: 'lien', titre: 'Ceinture à nouer', consigne: 'Couper 2 fois', droitFil: [[1.5, 6], [1.5, 40]], pliure: [[h, 0], [h, l]], texte: [h - 0.6, 40], vertical: true, notes: [`Finie : ${fmt(2 * l)} × ${h} cm`] }),
     rectangle(4, h + 2.5, m, { id: 'passant', titre: 'Passant', consigne: 'Couper 2 fois', petit: true, droitFil: [[0.7, 1], [0.7, h + 1.5]], texte: [2.6, h + 1.2], vertical: true }),
@@ -281,7 +281,7 @@ export function placerBoutons(yHaut, yBas) {
 export function tracerPoches(p, corsage) {
   if (p.poches === 'plaquees') {
     const dos = jambes(p.vetement), poitrine = !!corsage && ['chemise', 'tshirt'].includes(p.vetement);
-    const large = manteau(p), x0 = p.boutonnage === 'croise' ? 10 : 7, l = large ? Math.max(10, Math.min(17, corsage.hancheCote[0] - x0 - 2.5)) : poitrine ? 11 : 14, h = large ? Math.min(19, p.longueur - p.hautHanches * 0.3 - 6) : poitrine ? 13 : dos ? 15 : 16, y = large ? p.hautHanches * 0.3 : poitrine ? corsage.P[1] - 1.5 : dos ? 7 : p.hautHanches * 0.6, x = large ? x0 : poitrine ? Math.max(4.5, corsage.P[0] * 0.27) : dos ? 7 : 6, c = 2.5;
+    const large = manteau(p), x0 = p.boutonnage === 'croise' ? 10 : 7, l = large ? Math.max(Math.min(10, corsage.hancheCote[0] - x0 - 1), Math.min(17, corsage.hancheCote[0] - x0 - 2.5)) : poitrine ? 11 : 14, h = large ? Math.min(19, p.longueur - p.hautHanches * 0.3 - 6) : poitrine ? 13 : dos ? 15 : 16, y = large ? p.hautHanches * 0.3 : poitrine ? corsage.P[1] - 1.5 : dos ? 7 : p.hautHanches * 0.6, x = large ? x0 : poitrine ? Math.max(4.5, corsage.P[0] * 0.27) : dos ? 7 : 6, c = 2.5;
     const forme = [[0, 0], [l, 0], [l, h - c], [l - c, h], [c, h], [0, h - c]];
     const bords = forme.map((a, i) => ({ nom: i ? 'tour' : 'haut', pts: [a, forme[(i + 1) % 6]], marge: i ? p.marge : 3, ourlet: !i }));
     const lieu = poitrine ? [`Une seule, à gauche : à ${fmt(x)} cm du milieu devant`, `Haut à la hauteur du dessous de bras`] : [`À ${fmt(x)} cm du milieu ${dos ? 'dos' : 'devant'}, ${fmt(y)} cm sous la taille`];

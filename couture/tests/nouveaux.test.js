@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHOIX, GENRES, bordCote, depart, mesuresStandard, nettoyer, permis } from '../src/jupe.js';
-import { tracer } from '../src/modele.js';
+import { partiesPossibles, tracer } from '../src/modele.js';
 import { creerCorps } from '../src/corps.js';
 import { mailler, raffiner } from '../src/maillage.js';
 import { etapes, fournitures } from '../src/gamme.js';
@@ -126,13 +126,13 @@ test('chemise à empiècement : une découpe depuis l’épaule part de l’empi
 
 test('bas arrondi et bas en pointes : côtés égaux, ourlet étroit, tombé en 3D', () => {
   for (const [v, pan] of [['chemise', 'arrondi'], ['gilet', 'pointes']]) {
-    for (const genre of v === 'gilet' ? ['homme'] : ['femme', 'homme']) for (const t of GENRES[genre].tailles) for (const plus of [{}, { longueur: 45 }, { longueur: 21 }, { evasement: 20 }]) {
+    for (const genre of ['femme', 'homme']) for (const t of GENRES[genre].tailles) for (const plus of [{}, { longueur: 45 }, { longueur: 21 }, { evasement: 20 }]) {
       const r = tracer(de(v, genre, t, plus)), droit = tracer(de(v, genre, t, { ...plus, pan: 'droit' })), nom = `${v} ${genre} ${t} ${JSON.stringify(plus)}`, bas = (j, dos) => Math.max(...j.demis.find((q) => q.dos === dos).ourlet.map((p) => p[1])), cote = (j) => j.demis[0].ourlet.at(-1)[1];
       assert.equal(r.params.pan, pan); assert.ok(r.params.ourlet <= 1); verifier(r, nom);
-      if (pan === 'pointes') assert.ok(bas(r, false) > bas(droit, false) + 5, nom);
+      if (pan === 'pointes') assert.ok(Math.abs(bas(r, false) - r.params.longueur - 6) < 0.01 && bas(r, false) > bas(droit, false) + 4, nom);
       else assert.ok(plus.longueur === 21 || cote(r) < cote(droit) - 3, nom);
     }
-    verifierTombe(de(v, 'homme', 50), v === 'gilet' ? 'tweed' : 'oxford');
+    for (const [genre, t] of [['homme', 50], ['femme', 40]]) verifierTombe(de(v, genre, t), v === 'gilet' ? 'tweed' : 'oxford');
   }
   assert.equal(nettoyer({ vetement: 'chemise', pan: 'pointes' }).pan, 'droit');
   assert.equal(nettoyer({ vetement: 'robe', pan: 'arrondi', empiecement: 'epaules' }).pan, 'droit');
@@ -178,4 +178,32 @@ test('ceinture à nouer : pièces, serrage à la taille, tombé en 3D', () => {
   verifierTombe(de('manteau', 'femme', 40, { lien: 'nouer' }), 'lainage');
   assert.equal(nettoyer({ vetement: 'manteau' }).lien, 'sans');
   assert.equal(nettoyer({ vetement: 'chemise', lien: 'nouer' }).lien, 'sans');
+});
+
+test('gilet pour femme : pince de poitrine, encolure en V, boutonné, sans manche ni col', () => {
+  for (const t of GENRES.femme.tailles) for (const formeEncolure of Object.keys(CHOIX.formeEncolure)) for (const doublure of [true, false]) {
+    const r = tracer(de('gilet', 'femme', t, { formeEncolure, doublure }));
+    verifier(r, `gilet femme ${t} ${formeEncolure}`);
+    assert.equal(r.pieces.find((q) => q.id === 'corsage-devant').pinces.length, 1);
+    assert.deepEqual([r.params.manche, r.params.col, r.params.ouverture], ['sans', 'sans', 'devant']);
+    assert.ok(r.boutons.length >= 3);
+  }
+});
+
+test('empiècement contrasté : coupé à part, posé en 3D sur le haut du dos et du devant', () => {
+  const o = de('chemise', 'homme', 50), r = tracer(o), m = mailler(r, creerCorps(r.params), 2.6), l = m.ajouts.filter((a) => a.id === 'empiecement');
+  assert.ok(partiesPossibles(r).includes('empiecement'));
+  assert.ok(!partiesPossibles(tracer({ ...o, empiecement: 'sans' })).includes('empiecement'));
+  assert.deepEqual(l.map((a) => a.pc.dos), [true, true, false, false]);
+  const piece = r.pieces.find((q) => q.id === 'empiecement'), surface = r.empiecement.ajouts.reduce((s, a) => s + Math.abs(aire(a.contour)), 0);
+  assert.ok(Math.abs(surface - Math.abs(aire(piece.couture))) < 0.5, 'la 3D montre toute la pièce');
+  const p = plansDeCoupe(r, 140, false, ['empiecement']);
+  assert.equal(p.coupes, 1); assert.ok(p.contraste.metrage > 0 && p.principal.metrage > 0);
+});
+
+test('aisance sous la ceinture : elle règle le serrage et la longueur à couper', () => {
+  const lire = (serrage) => { const r = tracer(de('manteau', 'femme', 40, { lien: 'nouer', serrage })), c = creerCorps(r.params); return [mailler(r, c, 2.6).serre.tour - c.tour(0), r.lien.pieces[0].h]; };
+  const [a, b, c] = [4, 11, 18].map(lire);
+  assert.ok(Math.abs(a[0] - 4) < 0.01 && Math.abs(b[0] - 11) < 0.01 && Math.abs(c[0] - 18) < 0.01);
+  assert.ok(a[1] < b[1] && b[1] < c[1]);
 });
