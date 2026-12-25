@@ -6,6 +6,8 @@ import { creerSimulation } from './simulation.js';
 import { COULEURS, ECHELLES, MOTIFS, TISSUS, echantillon } from './tissus.js';
 import { FORMATS, pdfPatron, svgPatron } from './impression.js';
 import { planDeCoupe, plansDeCoupe } from './coupe.js';
+import { TAILLES_MAX, estStandard, graderPatron, nettoyerTailles, tailleProche } from './gradation.js';
+import { dxfPatron } from './dxf.js';
 import { etapes, fournitures } from './gamme.js';
 import { brancherClaude, creerDepot } from './depot.js';
 import { monterEditeur } from './editeur.js';
@@ -34,7 +36,7 @@ const JAMBES = { pantalon: { Étroites: 34, Droites: 40, Larges: 56 }, short: { 
 const ETOFFE = { couleur: '#0f5c66', couleur2: '#fbf9f4', couleurContraste: '#e6b3b0', couleurBouton: '#fbf9f4' };
 const CIBLES = { couleur: ['Tissu', () => true], couleur2: ['Motif', () => SI.imprime(etat)], couleurContraste: ['Contraste', () => contrastes().length > 0], couleurBouton: ['Boutons', () => patron.boutons.length > 0] };
 /** auto : la matière suit le vêtement tant que la personne n'en a pas choisi une. */
-const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline', auto: true, retouches: {}, pincements: [], libre: { points: [], pinces: [], decoupes: [] }, motif: 'uni', echelle: '1', contraste: [], ...ETOFFE, laize: '140', sens: false };
+const DEPART = { ...DEFAUT, genre: 'femme', vetement: 'jupe', tissu: 'popeline', auto: true, retouches: {}, pincements: [], libre: { points: [], pinces: [], decoupes: [] }, motif: 'uni', echelle: '1', contraste: [], tailles: [], ...ETOFFE, laize: '140', sens: false };
 /** Vêtements d'une même famille : on garde les manches, le col et la longueur en passant de l'un à l'autre. */
 const FAMILLE = ['jupe', 'robe', 'trapeze', 'haut', 'top'];
 const CURSEURS = [['largeurBas', 'Tour du bas de jambe', 'cm', 1], ['evasement', 'Évasement', '°', 1], ['longueur', 'Longueur sous la taille', 'cm', 1], ['aisanceHanches', 'Aisance aux hanches', 'cm', 0.5], ['fronces', 'Ampleur des fronces', '×', 0.1], ['fente', 'Fente au dos', 'cm', 1], ['volant', 'Volant en bas', 'cm', 1], ['ampleurVolant', 'Ampleur du volant', '×', 0.1]];
@@ -63,6 +65,7 @@ function valider(e) {
   r.libre = nettoyerLibre(e.libre, r.vetement);
   if (+e.laize >= 50 && +e.laize <= 320) r.laize = String(Math.round(e.laize));
   r.sens = e.sens === true;
+  r.tailles = Array.isArray(e.tailles) && e.tailles.length ? nettoyerTailles(e.tailles, r).filter((t) => t !== tailleProche(r)) : [];
   return r;
 }
 await retrouverPhoto();
@@ -96,7 +99,7 @@ $('matieres').innerHTML = etoffes(Object.fromEntries(Object.entries(TISSUS).map(
 $('motifs').innerHTML = etoffes(MOTIFS, 'motif');
 $('echelles').innerHTML = Object.keys(ECHELLES).sort((a, b) => a - b).map((k) => boutons({ [k]: ECHELLES[k] }, 'echelle')).join('');
 $('palette').innerHTML = Object.entries(COULEURS).map(([n, c]) => `<button type="button" data-teinte="${c}" style="background:${c}" title="${n}" aria-label="${n}"></button>`).join('');
-$('pdf').innerHTML = Object.entries(FORMATS).map(([k, f]) => `<button type="button" data-pdf="${k}">${f.nom}</button>`).join('');
+$('pdf').innerHTML = Object.entries(FORMATS).map(([k, f]) => `<button type="button" data-pdf="${k}">${f.nom}</button>`).join('') + '<button type="button" data-pdf="dxf">DXF pour logiciel ou découpeuse</button>';
 
 /** Échantillons dessinés dans les couleurs en cours, avec un léger retard pour rester fluide. */
 let echAttente, echVu = '';
@@ -163,7 +166,7 @@ function afficher() {
   for (const b of document.querySelectorAll('[data-cle]')) b.hidden = !permis(etat, b.dataset.cle, b.dataset.valeur);
   for (const e of document.querySelectorAll('[data-si]')) e.hidden = !SI[e.dataset.si](etat);
   $('standard').value = GENRES[etat.genre].tailles.find((t) => Object.entries(mesuresStandard(t, etat.genre)).every(([k, v]) => Math.abs(etat[k] - v) < 0.01)) ?? '';
-  montrerRetouches(); montrerPincements();
+  montrerRetouches(); montrerPincements(); montrerTailles();
   $('c-bas').textContent = `${fmt(patron.chiffres.tourBas, 0)} cm`;
   $('t-bas').textContent = jambes(etat.vetement) ? 'Bas de jambe' : 'Tour du bas';
   $('c-metrage').textContent = plan ? `${fmt(plan.metrage / 100, 2)}${plan2 ? ` + ${fmt(plan2.metrage / 100, 2)}` : ''} m` : 'Trop étroit';
@@ -193,6 +196,25 @@ function montrerRetouches() {
   const perdu = patron.dessin.some((q) => q.refus), sans = patron.decoupes.filter((d) => !d).length;
   $('a-refus').hidden = !perdu && !sans;
   $('a-refus').textContent = perdu ? 'Avec ces réglages, le dessin libre ne tient plus sur une pièce : elle garde son tracé d’origine.' : 'Une découpe ne tient plus avec ces réglages : elle est laissée de côté.';
+}
+
+/** Tailles imprimées ensemble : celle de la personne y est toujours. */
+function montrerTailles() {
+  if ($('r-imprimer').hidden) return;
+  const base = tailleProche(etat), l = nettoyerTailles(etat.tailles, etat), sienne = estStandard(etat, base), plein = l.length >= TAILLES_MAX;
+  const html = GENRES[etat.genre].tailles.map((t) => `<button type="button" data-taille="${t}">${t}</button>`).join('');
+  if ($('tailles').dataset.vu !== html) { $('tailles').innerHTML = html; $('tailles').dataset.vu = html; }
+  for (const b of $('tailles').children) {
+    const t = +b.dataset.taille, dedans = l.includes(t);
+    b.setAttribute('aria-pressed', dedans); b.disabled = !dedans && plein;
+    if (t === base) { b.setAttribute('aria-disabled', 'true'); b.title = 'Taille de départ, toujours imprimée'; } else { b.removeAttribute('aria-disabled'); b.removeAttribute('title'); }
+  }
+  const depart = sienne ? `Le ${base} est votre taille de départ.` : `Le ${base} est à vos mesures. Les autres tailles en partent, avec l’écart habituel d’une taille à l’autre.`;
+  if (l.length < 2) { $('a-tailles').textContent = `${depart} Touchez d’autres tailles pour les imprimer sur le même patron.`; return; }
+  const jeu = graderPatron(etat, patron, contrastes()), perdus = jeu.filter((t) => t.perdu && !t.mienne).map((t) => t.nom);
+  const tissu = new Map();
+  for (const t of jeu) { const m = t.metrage ? `${fmt(t.metrage / 100, 2)}${t.metrage2 ? ` + ${fmt(t.metrage2 / 100, 2)}` : ''} m` : 'trop étroit'; tissu.set(m, [...(tissu.get(m) ?? []), t.nom]); }
+  $('a-tailles').textContent = `${depart} Tissu : ${[...tissu].map(([m, l]) => `${m} en ${l.join(', ').replace(/, (\d+)$/, ' et $1')}`).join(' ; ')}.${plein ? ` ${TAILLES_MAX} tailles au plus.` : ''}${perdus.length ? ` Attention : en ${perdus.join(', ')}, une partie de votre dessin libre ou de vos pincements ne tient pas.` : ''}`;
 }
 
 const lieuPince = (d) => `${d.dos ? 'Dos' : 'Devant'}${d.cote ? ', couture de côté' : ''}, ${Math.abs(d.y) < 1 ? 'à la taille' : `${fmt(Math.abs(d.y), 0)} cm ${d.y < 0 ? 'au-dessus' : 'sous'} de la taille`.replace('sous de', 'sous')}`;
@@ -288,7 +310,7 @@ function mesurer(m) {
   garde[etat.genre] = Object.fromEntries([...CLES_MESURES, ...CLES_TENUE].map((k) => [k, etat[k]]));
   try { localStorage.setItem(CLE_MESURES, JSON.stringify(garde)); } catch { /* stockage indisponible */ }
   const avant = garde[genre], v = avant?.vetement ?? (GENRES[genre].vetements.includes(etat.vetement) ? etat.vetement : GENRES[genre].vetements[0]);
-  changer({ ...mesuresStandard(GENRES[genre].milieu, genre), ...demarrer(v, genre), retouches: {}, ...avant, ...m, genre }); habiller();
+  changer({ ...mesuresStandard(GENRES[genre].milieu, genre), ...demarrer(v, genre), retouches: {}, tailles: [], ...avant, ...m, genre }); habiller();
 }
 /** Personne du carnet en cours d'essayage : on peut la mettre à jour sans confirmer. */
 let cliente = null;
@@ -299,7 +321,7 @@ function prendre(i) {
 }
 function montrerVolet(v) {
   for (const b of document.querySelectorAll('[data-volet]')) { const s = b.dataset.volet === v; b.setAttribute('aria-selected', s); b.tabIndex = s ? 0 : -1; $('r-' + b.dataset.volet).hidden = !s; }
-  echantillons();
+  echantillons(); montrerTailles();
   // Le nouveau volet s'ouvre par le haut, juste sous les onglets.
   const f = $('reglages'), barre = f.querySelector('.volets');
   if (f.scrollHeight > f.clientHeight + 1) f.scrollTop = Math.min(f.scrollTop, $('chiffres').offsetHeight);
@@ -641,16 +663,29 @@ document.querySelector('.outils').addEventListener('click', (e) => {
 });
 
 // Impression.
+const AIDE_PDF = $('msg-pdf').textContent;
+$('tailles').addEventListener('click', (e) => {
+  const t = +e.target.closest('[data-taille]')?.dataset.taille;
+  if (!t || t === tailleProche(etat)) return;
+  changer({ tailles: etat.tailles.includes(t) ? etat.tailles.filter((v) => v !== t) : [...etat.tailles, t] }, false);
+  $('msg-pdf').textContent = AIDE_PDF;
+});
 $('pdf').addEventListener('click', async (e) => {
   const cle = e.target.dataset.pdf;
   if (!cle) return;
   const msg = $('msg-pdf');
-  msg.textContent = 'Préparation du PDF…';
+  msg.textContent = 'Préparation du fichier…';
   try {
-    const r = pdfPatron(patron, cle), nom = `${etat.vetement}-${cle}.pdf`;
+    const jeu = graderPatron(etat, patron, contrastes()), titre = `${etat.vetement}${jeu.length > 1 ? `-${jeu.map((t) => t.nom).join('-')}` : ''}`;
+    if (cle === 'dxf') {
+      const r = dxfPatron(jeu);
+      msg.textContent = (await enregistrer(`${titre}.dxf`, r.texte, 'application/dxf')) ? `${titre}.dxf : ${r.pieces} pièces${jeu.length > 1 ? `, ${jeu.length} tailles` : ''}, en millimètres. À l'ouverture, vérifier l'échelle sur une pièce.` : "Le téléchargement n'est pas disponible dans cette fenêtre.";
+      return;
+    }
+    const r = pdfPatron(patron, cle, jeu), nom = `${titre}-${cle}.pdf`;
     if (!(await enregistrer(nom, r.octets, 'application/pdf'))) { msg.textContent = "Le téléchargement n'est pas disponible dans cette fenêtre."; return; }
     msg.textContent = `${nom} : ${r.pages} page${r.pages > 1 ? 's' : ''}${cle === 'projecteur' ? ` de ${fmt(r.l, 0)} × ${fmt(r.h, 0)} cm` : ''}. Imprimer à 100 % et vérifier le carré témoin.`;
-  } catch { msg.textContent = "Le PDF n'a pas été enregistré."; }
+  } catch { msg.textContent = "Le fichier n'a pas été enregistré."; }
 });
 
 // Pages.

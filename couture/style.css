@@ -244,3 +244,5 @@ td,th{padding:9px 12px 9px 0;border-bottom:1px solid var(--trait);vertical-align
   .barre+.barre{padding-bottom:6px}#pieces-ed button{flex:1}
   #note-ed{padding:4px 6px 4px 8px;min-height:56px}#msg-ed{font-size:13px}#fiche{height:172px;padding:0 8px 6px;font-size:15px}.modeles button{padding:0 8px;font-size:14px}
 }
+.choix.tailles{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:0}.choix.tailles button:disabled{opacity:.45;cursor:default}
+#a-tailles{margin:8px 0 14px}

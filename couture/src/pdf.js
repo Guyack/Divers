@@ -9,13 +9,13 @@ export function creerPdf() {
     page(l, h) {
       const o = [], X = (x) => n(x * PT), Y = (y) => n((h - y) * PT);
       const page = {
-        ligne(pts, { epaisseur = 0.03, tirets, ferme, gris = 0 } = {}) {
-          o.push(`${n(epaisseur * PT)} w ${n(gris)} G [${(tirets ?? []).map((t) => n(t * PT)).join(' ')}] 0 d`);
+        ligne(pts, { epaisseur = 0.03, tirets, ferme, gris = 0, couleur } = {}) {
+          o.push(`${n(epaisseur * PT)} w ${couleur ? `${couleur.map(n).join(' ')} RG` : `${n(gris)} G`} [${(tirets ?? []).map((t) => n(t * PT)).join(' ')}] 0 d`);
           o.push(pts.map((p, i) => `${X(p[0])} ${Y(p[1])} ${i ? 'l' : 'm'}`).join(' ') + (ferme ? ' s' : ' S'));
         },
-        texte(x, y, s, corps, angle = 0) { // corps : hauteur des capitales en cm
+        texte(x, y, s, corps, angle = 0, couleur) { // corps : hauteur des capitales en cm
           const a = (angle * Math.PI) / 180, c = n(Math.cos(a)), t = Math.sin(a);
-          o.push(`BT /F ${n(corps * PT * 1.4)} Tf ${c} ${n(t)} ${n(-t)} ${c} ${X(x)} ${Y(y)} Tm (${latin(s)}) Tj ET`);
+          o.push(`${couleur ? `q ${couleur.map(n).join(' ')} rg ` : ''}BT /F ${n(corps * PT * 1.4)} Tf ${c} ${n(t)} ${n(-t)} ${c} ${X(x)} ${Y(y)} Tm (${latin(s)}) Tj ET${couleur ? ' Q' : ''}`);
         },
         decoupe(x, y, a, b, dessin) {
           o.push(`q ${X(x)} ${Y(y + b)} ${n(a * PT)} ${n(b * PT)} re W n`);
