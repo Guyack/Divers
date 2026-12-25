@@ -105,12 +105,13 @@ private class Vents(val numero: Long, val l: Int, val h: Int, val densite: Float
         val TEINTES = intArrayOf(0xFF5F8F86.toInt(), 0xFFA9CCC0.toInt(), 0xFFF3F8F4.toInt()); val EPAISSEURS = floatArrayOf(0.9f, 1.1f, 1.4f)
     }
 }
-private var garde: Vents? = null // revenir à l'accueil retrouve la scène telle qu'elle était
+/** Les deux dernières scènes, celles de l'entrée et de Girouette : y revenir les retrouve telles qu'elles étaient. */
+private val garde = ArrayDeque<Vents>()
 @Composable
 fun SceneVents(numero: Long, modifier: Modifier = Modifier) {
-    var taille by remember { mutableStateOf(IntSize.Zero) }; var vents by remember { mutableStateOf(garde) }; var image by remember { mutableIntStateOf(0) }; val densite = LocalDensity.current.density
+    var taille by remember { mutableStateOf(IntSize.Zero) }; var vents by remember { mutableStateOf<Vents?>(null) }; var image by remember { mutableIntStateOf(0) }; val densite = LocalDensity.current.density
     // Le premier tracé demande des milliers de calculs : il se fait hors du fil d'affichage, pour que l'app s'ouvre sans attendre.
-    LaunchedEffect(numero, taille) { if (taille.width > 0 && taille.height > 0) vents = garde?.takeIf { it.numero == numero && it.l == taille.width && it.h == taille.height } ?: withContext(Dispatchers.Default) { Vents(numero, taille.width, taille.height, densite) }.also { garde = it } }
+    LaunchedEffect(numero, taille) { if (taille.width > 0 && taille.height > 0) vents = garde.firstOrNull { it.numero == numero && it.l == taille.width && it.h == taille.height } ?: withContext(Dispatchers.Default) { Vents(numero, taille.width, taille.height, densite) }.also { garde += it; if (garde.size > 2) garde.removeFirst() } }
     if (vents != null) Animation(vents) { dt -> vents?.avancer(dt); image++ }
     Canvas(modifier.onSizeChanged { taille = it }) {
         image // relu à chaque image

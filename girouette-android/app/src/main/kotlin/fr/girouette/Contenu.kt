@@ -81,9 +81,14 @@ data class Contenu(
     }
 }
 
-/** Les trois cours, dans l'ordre des onglets : identifiant, nom court, titre. */
-val COURS = listOf(
-    Triple("vent", "Vent", "Le vent, du terrain au modèle"),
-    Triple("epoques", "Époques", "Les époques en débat"),
-    Triple("anglais", "Anglais", "L’anglais au travail"),
+/** Un sujet, choisi à l'ouverture de l'app. `nom` : à l'entrée ; `titre` : une fois dedans ; `cours` : en tête de ses thématiques. */
+class Sujet(val id: String, val nom: String, val titre: String, val phrase: String, val cours: String? = null)
+val SUJETS = listOf(
+    Sujet("vent", "Vent", "Girouette", "Le vent, le lidar et la prévision", "Le vent, du terrain au modèle"),
+    Sujet("epoques", "Histoire", "Histoire", "Les grandes époques et leurs débats", "Les époques en débat"),
+    Sujet("anglais", "Anglais", "Anglais", "Le vocabulaire et les tournures du travail", "L’anglais au travail"),
+    Sujet("libre", "Mes sujets", "Mes sujets", "Tes propres fiches"),
 )
+fun sujet(id: String) = SUJETS.first { it.id == id }
+/** Les sujets qui ont des dossiers et des thématiques. */
+val COURS = SUJETS.filter { it.cours != null }

@@ -114,12 +114,11 @@ fun Calcul(e: Etat, id: String, suite: (Boolean) -> Unit = {}) {
 @Composable
 fun Sommaire(e: Etat, cours: String, nav: Nav) = Defilant {
     val l = e.contenu.dossiersDe(cours); val p = e.prochainDossier(cours)
-    Espace(8.dp); Puces(COURS.map { it.first to it.second }, cours) { nav.remplacer("cours-$it") }
-    Espace(18.dp); Titre(COURS.first { it.first == cours }.third, Styles.h1); Espace(8.dp); Doux(e.avance(cours))
+    Espace(20.dp); Titre(sujet(cours).cours!!, Styles.h1); Espace(8.dp); Doux(e.avance(cours))
     if (p != null) { Espace(18.dp); BoutonLarge("${if (p == l.first() && e.vues(p.id) == 0) "Commencer" else "Continuer"} : ${p.titre}") { nav.aller("dossier-${p.id}") } }
     Espace(30.dp); Titre("Thématiques"); Espace(4.dp)
     e.contenu.thematiquesDe(cours).forEachIndexed { i, t ->
-        val a = e.acquisDuTheme(t.id); val fait = a.acquises == a.total
+        val a = e.acquis(t.id); val fait = a.acquises == a.total
         Rang(t.nom, t.but, if (fait) "Acquis" else "${a.acquises} sur ${a.total}", fait, filet = false) { nav.aller("theme-${t.id}") }
         Barre(a.acquises.toFloat() / a.total, a.vues.toFloat() / a.total); Espace(6.dp)
     }
@@ -147,10 +146,10 @@ fun EcranEtudes(e: Etat, nav: Nav) = Defilant {
 /** Une thématique : où j'en suis, quoi lire, sur quoi m'exercer. */
 @Composable
 fun EcranThematique(e: Etat, id: String, nav: Nav) = Defilant {
-    val t = e.contenu.thematique(id)!!; val a = e.acquisDuTheme(id); val dus = e.dues(id).size; val dossiers = e.contenu.dossiersDuTheme(id); val calculs = e.contenu.calculsDuTheme(id); val cas = e.contenu.casDuTheme(id); val jeux = e.exercicesDe(id)
+    val t = e.contenu.thematique(id)!!; val a = e.acquis(id); val dus = e.dues(id).size; val dossiers = e.contenu.dossiersDuTheme(id); val calculs = e.contenu.calculsDuTheme(id); val cas = e.contenu.casDuTheme(id); val jeux = e.exercicesDe(id)
     val l = e.contenu.thematiquesDe(t.cours); val apres = l.getOrNull(l.indexOf(t) + 1); val aLire = dossiers.firstOrNull { !e.fini(it.id) }
     Retour { nav.retour() }
-    Doux(e.contenu.themes.first { it.id == t.cours }.nom, Styles.moyen); Espace(14.dp); Titre(t.nom, Styles.h1); Espace(8.dp); Doux(t.but); Espace(20.dp)
+    Doux(sujet(t.cours).nom, Styles.moyen); Espace(14.dp); Titre(t.nom, Styles.h1); Espace(8.dp); Doux(t.but); Espace(20.dp)
     Barre(a.acquises.toFloat() / a.total, a.vues.toFloat() / a.total); Espace(8.dp)
     Doux(if (a.vues > 0) "${pluriel(a.acquises, "acquise")} sur ${a.total}, ${pluriel(a.vues, "vue")}" else "${a.total} questions et fiches", Styles.moyen); Espace(18.dp)
     if (dus > 0) BoutonLarge("Réviser : ${pluriel(dus, "question")}") { nav.aller("revision-$id") }
@@ -173,20 +172,16 @@ fun EcranThematique(e: Etat, id: String, nav: Nav) = Defilant {
     Espace(36.dp)
 }
 
-/** Choix du sujet d'un exercice : tout, un cours, ou une seule thématique. */
+/** Sur quoi faire porter un exercice : tout le sujet, ou une seule thématique. */
 @Composable
-fun EcranSujets(e: Etat, jeu: String, nav: Nav) = Defilant {
+fun EcranPortee(e: Etat, jeu: String, cours: String, nav: Nav) = Defilant {
     val g = EXERCICES.getValue(jeu); fun record(s: String) = e.depot.progres.records[cleRecord(jeu, s)]?.takeIf { it > 0 }?.let { "Record $it" }.orEmpty()
-    val parCours = e.contenu.themes.map { t -> t to e.contenu.thematiquesDe(t.id).filter { jeu in e.exercicesDe(it.id) } }.filter { it.second.isNotEmpty() }
     Retour { nav.retour() }
     Titre(g.nom, Styles.h1); Espace(8.dp); Doux(g.but); Espace(18.dp)
-    BoutonLarge(if (parCours.size > 1) "Tous les sujets" else "Toutes les thématiques") { nav.aller("jeu-$jeu-tout") }
-    for ((t, l) in parCours) {
-        Espace(30.dp); Titre(t.nom); Espace(4.dp)
-        if (parCours.size > 1) Rang("Tout le cours", "Les ${l.size} thématiques mélangées", record(t.id), filet = false) { nav.aller("jeu-$jeu-${t.id}") }
-        l.forEachIndexed { i, q -> Rang(q.nom, q.but, record(q.id), filet = i > 0 || parCours.size > 1) { nav.aller("jeu-$jeu-${q.id}") } }
-    }
-    if (jeu in e.exercicesDe("libre")) { Espace(30.dp); Titre("Mes sujets"); Espace(4.dp); Rang("Mes fiches", "Celles que tu as ajoutées hors des trois cours", record("libre"), filet = false) { nav.aller("jeu-$jeu-libre") } }
+    BoutonLarge("Toutes les thématiques") { nav.aller("jeu-$jeu-$cours") }
+    record(cours).let { if (it.isNotEmpty()) { Espace(8.dp); Doux(it, Styles.moyen) } }
+    Espace(28.dp); Titre("Une seule thématique"); Espace(4.dp)
+    e.contenu.thematiquesDe(cours).filter { jeu in e.exercicesDe(it.id) }.forEachIndexed { i, q -> Rang(q.nom, q.but, record(q.id), filet = i > 0) { nav.aller("jeu-$jeu-${q.id}") } }
     Espace(36.dp)
 }
 
@@ -212,7 +207,7 @@ fun EcranDossier(e: Etat, id: String, nav: Nav) = Defilant {
     val calculs = CALCULS.filterValues { it.cours == id }.keys
     if (calculs.isNotEmpty()) { Espace(38.dp); Titre(if (calculs.size > 1) "Applications numériques" else "Application numérique"); calculs.forEachIndexed { i, k -> if (i > 0) Filet(); key(k) { Calcul(e, k) } } }
     Espace(30.dp); Titre("Questions de contrôle")
-    e.contenu.questionsDe(id).forEachIndexed { i, q -> if (i > 0) Filet(); key(q.id) { Controle(e, q, i + 1) { if (e.fini(id)) e.depot.marquer("lecture") } } }
+    e.contenu.questionsDe(id).forEachIndexed { i, q -> if (i > 0) Filet(); key(q.id) { Controle(e, q, i + 1) { if (e.fini(id)) e.depot.marquer("lecture", c) } } }
     val cas = e.contenu.cas.filter { id in it.dossiers }
     if (cas.isNotEmpty()) { Espace(24.dp); Titre("Mettre en pratique"); cas.forEachIndexed { i, k -> Rang(k.titre, k.but, filet = i > 0) { nav.aller("cas-${k.id}") } } }
     Espace(28.dp); Titre("Sources"); Espace(10.dp)
@@ -238,7 +233,7 @@ fun EcranCas(e: Etat, id: String, nav: Nav) = Defilant {
         Montrer(i > 0 && reponses.size == i) {
             Interroger(c.etapes[i].q, c.etapes[i].options, i + 1) { ok ->
                 reponses += ok
-                if (reponses.size == c.etapes.size) { e.depot.noter("cas-$id", reponses.all { it }); e.depot.marquer("lecture") }
+                if (reponses.size == c.etapes.size) { e.depot.noter("cas-$id", reponses.all { it }); e.depot.marquer("lecture", "vent") }
             }
         }
     }
@@ -272,10 +267,10 @@ private fun <T> Suite(titre: String, l: List<T>, vide: String, tq: String?, nav:
 }
 
 @Composable
-fun Revision(e: Etat, tq: String?, nav: Nav) {
-    val ids = rememberSaveable { ArrayList(melanger(e.dues(tq))) }; val toutes = remember { e.posables }; val cours = remember { e.contenu.questions.associateBy { it.id } }
+fun Revision(e: Etat, sujet: String, nav: Nav) {
+    val ids = rememberSaveable { ArrayList(melanger(e.dues(sujet))) }; val toutes = remember { e.posables }; val cours = remember { e.contenu.questions.associateBy { it.id } }
     val l = remember { ids.mapNotNull { id -> cours[id] ?: e.fiche(id)?.let { question(it, toutes) } }.take(12) }
-    Suite("Révision", l, "Rien à revoir aujourd’hui.", tq?.let { e.contenu.thematique(it)!!.nom }, nav, { e.depot.marquer("revision") }) { q, fin ->
+    Suite("Révision", l, "Rien à revoir aujourd’hui.", e.contenu.thematique(sujet)?.nom, nav, { e.depot.marquer("revision", e.coursDe(sujet)) }) { q, fin ->
         if (q is Question) {
             val d = e.contenu.dossier(q.cours)
             Box(Modifier.clickable(role = Role.Button) { nav.aller("dossier-${d.id}") }.padding(vertical = 6.dp)) { Doux(d.titre, Styles.corps.copy(textDecoration = TextDecoration.Underline)) }
@@ -293,6 +288,6 @@ fun consigne(f: fr.girouette.Fiche) = if (f.an != null) "En quelle année ?" els
 @Composable
 fun SerieCalculs(e: Etat, tq: String?, nav: Nav) {
     val l = rememberSaveable { ArrayList(e.calculsDuJour(tq)) }
-    Suite(if (l.size > 1) "Applications numériques" else "Application numérique", l, "", tq?.let { e.contenu.thematique(it)!!.nom }, nav, { if (l.size == 3) e.depot.marquer("calculs") }) // une série plus courte ne remplace pas celle du jour
+    Suite(if (l.size > 1) "Applications numériques" else "Application numérique", l, "", tq?.let { e.contenu.thematique(it)!!.nom }, nav, { if (l.size == 3) e.depot.marquer("calculs", "vent") }) // une série plus courte ne remplace pas celle du jour
     { id, fin -> Calcul(e, id, fin) }
 }

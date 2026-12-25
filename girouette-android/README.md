@@ -1,8 +1,15 @@
-# Girouette pour Android
+# Carnet, l'app Android
 
-La même app que [`../girouette`](../girouette), réécrite en Kotlin avec Jetpack Compose : cours sur le vent, le lidar et la prévision, anglais avancé, grandes époques, figures réglables, études de cas, calculs et six exercices.
+Une app Kotlin (Jetpack Compose) pour travailler plusieurs sujets. On en choisit un à l'ouverture :
 
-L'app fonctionne sans réseau et ne demande aucune autorisation. Les progrès restent sur le téléphone. « Transférer mes progrès », en bas de l'accueil, les échange avec la version web ou un autre téléphone, par copier-coller.
+- **Vent**, dont l'espace s'appelle Girouette : lidar, météo, prévision, calculs et études de cas.
+- **Histoire** : les grandes époques et leurs débats.
+- **Anglais** : vocabulaire et tournures du travail.
+- **Mes sujets** : ses propres fiches.
+
+Chaque sujet a son programme du jour, ses cours, ses exercices, ses fiches et ses records. L'app est née de la version web [`../girouette`](../girouette), d'où le nom du dossier et l'identifiant `fr.girouette`, à ne pas changer : Android y verrait une autre app, sans les progrès.
+
+Elle fonctionne sans réseau et ne demande aucune autorisation. Les progrès restent sur le téléphone. « Transférer mes progrès », en bas de l'accueil, les échange avec la version web ou un autre téléphone, par copier-coller.
 
 ## Construire
 
@@ -20,7 +27,7 @@ L'APK est dans `app/build/outputs/apk/release/`. Il est signé avec la clé déc
 
 ## Contenus
 
-Chacun des trois cours est découpé en thématiques : neuf pour le vent, six pour les époques, six pour l'anglais. Chaque dossier et chaque fiche en a une, et une seule.
+Chacun des trois premiers sujets est découpé en thématiques : neuf pour le vent, six pour l'histoire, six pour l'anglais. Chaque dossier et chaque fiche en a une, et une seule.
 
 - `outils/thematiques.mjs` : le découpage et le classement. L'export s'arrête si un élément est oublié ou classé deux fois.
 - `outils/fiches.mjs` : 45 fiches propres à l'app, absentes de la version web.
@@ -36,7 +43,7 @@ La commande réécrit `app/src/main/assets/contenu.json` et les valeurs de réf�
 
 ## Où trouver quoi
 
-- `Modeles.kt`, `Calculs.kt` : physique et applications numériques. `Moteur.kt` : révision espacée et tirage des exercices. `Depot.kt` : progrès et fiches.
+- `Modeles.kt`, `Calculs.kt` : physique et applications numériques. `Moteur.kt` : révision espacée et tirage des exercices. `Depot.kt` : progrès et fiches. `Etat.kt` : programme du jour de chaque sujet.
 - `ui/Graphe.kt` : moteur des figures. `ui/Figures.kt` : les figures. `ui/Cours.kt`, `ui/Jeux.kt`, `ui/Fiches.kt`, `ui/App.kt` : les écrans.
 - `InterfaceTest.kt` parcourt tous les écrans. Avec `-Dvues=/un/dossier`, il en garde des images.
 

@@ -29,8 +29,10 @@ fun nettoyer(f: Fiche) = Fiche(
     an = f.an, perso = true, maj = f.maj, efface = f.efface, tq = if (f.th == "libre") "" else f.tq.take(20),
 )
 
+/** Ces exercices n'existent que dans un sujet : le record garde le nom qu'il a dans la version web. */
+private val JEUX_D_UN_SUJET = setOf("souffle", "isobares", "mot", "frise")
 /** Un record par exercice et par sujet : une thématique étroite ne se compare pas à l'ensemble. */
-fun cleRecord(jeu: String, sujet: String) = if (sujet == "tout") jeu else "$jeu.$sujet"
+fun cleRecord(jeu: String, sujet: String) = if (sujet == "tout" || jeu in JEUX_D_UN_SUJET && COURS.any { it.id == sujet }) jeu else "$jeu.$sujet"
 
 /** Progrès et fiches personnelles, enregistrés dans un fichier privé de l'app. Même format que la version web. */
 class Depot(lire: () -> String?, private val ecrire: (String) -> Unit) {
@@ -51,13 +53,14 @@ class Depot(lire: () -> String?, private val ecrire: (String) -> Unit) {
     fun noter(id: String, juste: Boolean) { progres = progres.copy(mem = progres.mem + (id to noter(progres.mem[id], juste, jour()))); sauver() }
     private fun ajouterJour(type: String) { val d = jour(); progres = progres.copy(jours = progres.jours + (d to progres.jours[d].orEmpty() + (cle() to type))) }
     /** Enregistre un exercice fini. Renvoie vrai si le score est un record. */
-    fun partie(jeu: String, score: Int, sujet: String = "tout"): Boolean {
+    fun partie(jeu: String, score: Int, sujet: String = "tout", cours: String = sujet): Boolean {
         val cle = cleRecord(jeu, sujet); val record = score > (progres.records[cle] ?: 0)
-        ajouterJour(jeu); if (record) progres = progres.copy(records = progres.records + (cle to score))
+        ajouterJour("$jeu.$cours"); if (record) progres = progres.copy(records = progres.records + (cle to score))
         sauver(); return record
     }
-    /** Note une activité du jour qui n'est pas un exercice : lecture, revision, calculs. */
-    fun marquer(type: String) { if (type !in faitLe(jour())) { ajouterJour(type); sauver() } }
+    /** Note une activité du jour qui n'est pas un exercice : lecture, revision, calculs. Chaque sujet a son programme. */
+    fun marquer(type: String, cours: String) { val t = "$type.$cours"; if (t !in faitLe(jour())) { ajouterJour(t); sauver() } }
+    fun fait(type: String, cours: String, d: Long = jour()) = "$type.$cours" in faitLe(d)
     fun faitLe(d: Long): Collection<String> = progres.jours[d]?.values.orEmpty()
 
     fun mettre(f: Fiche): Fiche { val n = nettoyer(f.copy(id = f.id.ifEmpty { "f-" + cle() }, maj = System.currentTimeMillis())); perso = perso + (n.id to n); sauver(); return n }

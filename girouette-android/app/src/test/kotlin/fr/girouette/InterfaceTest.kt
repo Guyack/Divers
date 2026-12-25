@@ -39,7 +39,9 @@ abstract class Ecran {
     protected val e = Etat(contenu, Depot({ texte }) { texte = it })
     private val vues = System.getProperty("vues").orEmpty()
 
-    protected fun ouvrir(route: String) { r.setContent { App(e, route) }; r.waitForIdle() }
+    /** Ouvre un écran comme si on y était arrivé par l'accueil de son sujet. */
+    private fun chemin(route: String, sujet: String) = if (route == "accueil") emptyList() else if (route.startsWith("sujet-") || route == "transfert") listOf(route) else listOf("sujet-$sujet", route)
+    protected fun ouvrir(route: String, sujet: String = "vent") { r.setContent { App(e, chemin(route, sujet)) }; r.waitForIdle() }
     /** Compare sans tenir compte des espaces insécables ni du balisage des indices, que l'affichage transforme. */
     private fun net(t: String) = t.replace(Regex("[\u00a0\u202f]"), " ").replace(Regex("[_^{}*\u2060]"), "")
     protected fun dit(t: String, partie: Boolean = false) = SemanticsMatcher("dit « $t »") { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { if (partie) net(t) in net(it.text) else net(it.text) == net(t) } }
@@ -62,7 +64,7 @@ abstract class Ecran {
 
 class CoursTest : Ecran() {
     private fun dossiers(cours: String) {
-        var id = contenu.dossiersDe(cours).first().id; ouvrir("dossier-$id")
+        var id = contenu.dossiersDe(cours).first().id; ouvrir("dossier-$id", cours)
         for (d in contenu.dossiersDe(cours)) {
             assertTrue(existe(d.but)); image("dossier-${d.id}"); reglages()
             for (q in contenu.questionsDe(d.id)) toucher(r.onAllNodes(dit(q.t) and SemanticsMatcher("actif") { SemanticsActions.OnClick in it.config && SemanticsProperties.Disabled !in it.config }).onFirst())
@@ -91,64 +93,69 @@ class CoursTest : Ecran() {
             if (i == 0) { toucher(r.onNode(hasSetTextAction())); r.onNode(hasSetTextAction()).performTextInput("abc"); toucher("Vérifier"); assertTrue(existe("Écris un nombre, par exemple 12,5.")) }
             toucher("Voir la solution"); image("calcul-$i"); toucher(if (i < 2) "Suivant" else "Terminer")
         }
-        assertTrue("calculs" in e.depot.faitLe(jour())); assertEquals(3, e.calculsVus())
+        assertTrue(e.depot.fait("calculs", "vent")); assertEquals(3, e.calculsVus())
         toucher("Retour à aujourd’hui"); assertTrue(existe("Tous les exercices"))
     }
-    @Test fun `revision`() {
-        val hier = jour() - 1; val ids = contenu.questions.take(3).map { it.id } + e.posables.filter { it.an != null }.take(2).map { it.id } + e.posables.filter { it.ex != null }.take(2).map { it.id }
+    private fun revision(sujet: String, ids: List<String>) {
+        val hier = jour() - 1
         e.depot.importer("""{"progres":{"mem":{${ids.joinToString(",") { "\"$it\":{\"n\":1,\"du\":$hier,\"maj\":1}" }}},"jours":{},"records":{}},"fiches":[]}""")
-        assertEquals(ids.size, e.dues().size); ouvrir("revision")
+        assertEquals(ids.toSet(), e.dues(sujet).toSet()); ouvrir("sujet-$sujet"); toucher("Continuer : Révision")
         repeat(ids.size) { i ->
-            image("revision-$i"); val f = ids.mapNotNull(e::fiche).firstOrNull { existe(it.s) }; val q = contenu.questions.firstOrNull { existe(it.s) }
+            image("revision-$sujet-$i"); val f = ids.mapNotNull(e::fiche).firstOrNull { existe(it.s) }; val q = contenu.questions.firstOrNull { existe(it.s) }
             toucher(if (f != null) reponse(f) else q!!.t); toucher(if (i < ids.lastIndex) "Suivant" else "Terminer")
         }
-        assertTrue(existe("${ids.size} bonnes réponses sur ${ids.size}.")); assertEquals(0, e.dues().size)
+        assertTrue(existe("${ids.size} bonnes réponses sur ${ids.size}.")); assertEquals(0, e.dues(sujet).size); assertTrue(e.depot.fait("revision", sujet))
     }
+    private fun fiches(th: String, n: Int) = e.posables.filter { it.th == th && it.faux == null && it.force == null }.take(n).map { it.id }
+    private fun questions(cours: String) = contenu.questionsDe(contenu.dossiersDe(cours)[0].id).take(2).map { it.id }
+    @Test fun `revision du vent`() = revision("vent", questions("vent") + fiches("vent", 3))
+    @Test fun `revision d'histoire`() = revision("epoques", questions("epoques") + e.posables.filter { it.an != null }.take(2).map { it.id })
+    @Test fun `revision d'anglais`() = revision("anglais", questions("anglais") + fiches("anglais", 3))
 }
 
 class JeuxTest : Ecran() {
-    private fun bilan(id: String) { attendre("Refaire"); image("$id-bilan"); assertTrue(id in e.depot.faitLe(jour())); toucher("Refaire"); assertTrue(existe("Quitter")) }
+    private fun bilan(id: String, sujet: String) { attendre("Refaire"); image("$id-bilan"); assertTrue(e.depot.fait(id, sujet)); toucher("Refaire"); assertTrue(existe("Quitter")) }
 
     @Test fun `etat de la mer`() {
-        ouvrir("jeu-souffle-tout"); image("souffle")
+        ouvrir("jeu-souffle-vent", "vent"); image("souffle")
         repeat(6) { i -> if (i == 0) toucher("Lire la description officielle"); toucher("Valider"); image("souffle-$i"); toucher(if (i < 5) "Suivant" else "Voir le bilan") }
-        bilan("souffle")
+        bilan("souffle", "vent")
     }
     @Test fun `isobares`() {
-        ouvrir("jeu-isobares-tout")
+        ouvrir("jeu-isobares-vent", "vent")
         repeat(6) { i ->
             image("isobares-$i")
             val cible = r.onAllNodes(SemanticsMatcher("cible") { n -> val d = n.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull().orEmpty(); d.startsWith("Point ") || d.startsWith("Flèche ") }).fetchSemanticsNodes()
             if (cible.isNotEmpty()) toucher(r.onNode(SemanticsMatcher("cible") { it.id == cible[0].id })) else toucher(tous("nœuds", true).onFirst())
             image("isobares-$i-rep"); toucher(if (i < 5) "Suivant" else "Voir le bilan")
         }
-        bilan("isobares")
+        bilan("isobares", "vent")
     }
     @Test fun `mot juste`() {
-        var dit = ""; e.voix = { dit = it }; ouvrir("jeu-mot-tout"); image("mot")
+        var dit = ""; e.voix = { dit = it }; ouvrir("jeu-mot-anglais", "anglais"); image("mot")
         repeat(6) { i ->
             val f = e.posables.filter(::composable).first { f -> existe(f.s) && tous(mot(f).avant.trim().take(12), true).fetchSemanticsNodes().isNotEmpty() }
             r.onNode(hasSetTextAction()).performTextInput(if (i == 0) "zzz" else mot(f).mot); toucher("Vérifier")
             if (i == 0) { assertTrue(existe("Non. Encore un essai.")); toucher("Révéler une lettre"); toucher("Vérifier") }
             toucher("Écouter la phrase"); assertTrue(mot(f).mot in dit); image("mot-$i"); toucher(if (i < 5) "Suivant" else "Voir le bilan")
         }
-        assertTrue(existe("5 / 6")); bilan("mot")
+        assertTrue(existe("5 / 6")); bilan("mot", "anglais")
     }
     @Test fun `chronologie`() {
-        ouvrir("jeu-frise-tout"); image("frise"); repeat(7) { i -> toucher(if (i % 2 == 0) "Avant" else "Après"); image("frise-$i") }
-        toucher("Voir le bilan"); bilan("frise")
+        ouvrir("jeu-frise-epoques", "epoques"); image("frise"); repeat(7) { i -> toucher(if (i % 2 == 0) "Avant" else "Après"); image("frise-$i") }
+        toucher("Voir le bilan"); bilan("frise", "epoques")
     }
     @Test fun `correspondances`() {
-        ouvrir("jeu-paires-tout"); image("paires")
+        ouvrir("jeu-paires-anglais", "anglais"); image("paires")
         repeat(2) { m ->
             val l = e.posables.filter { existe(reponse(it)) && existe(it.s) }.filter { f -> tous(reponse(f)).fetchSemanticsNodes().isNotEmpty() }
             for (f in l) if (!existe("Suivant") && !existe("Voir le bilan")) { toucher(reponse(f)); toucher(f.s) }
             image("paires-$m"); toucher(if (m == 0) "Suivant" else "Voir le bilan")
         }
-        bilan("paires")
+        bilan("paires", "anglais")
     }
     @Test fun `rafale`() {
-        r.mainClock.autoAdvance = false; r.setContent { App(e, "jeu-rafale-vent") }; r.mainClock.advanceTimeBy(300)
+        r.mainClock.autoAdvance = false; r.setContent { App(e, listOf("sujet-vent", "jeu-rafale-vent")) }; r.mainClock.advanceTimeBy(300)
         fun repondre() { val f = e.posables.first { existe(it.s) && it.th == "vent" }; tous(reponse(f)).onFirst().performClick(); r.mainClock.advanceTimeBy(600) }
         repondre(); image("rafale"); repondre()
         r.mainClock.advanceTimeBy(130_000); r.mainClock.autoAdvance = true; r.waitForIdle(); assertTrue(existe("2 / 2")); image("rafale-bilan")
@@ -156,17 +163,26 @@ class JeuxTest : Ecran() {
 }
 
 class AccueilTest : Ecran() {
-    @Test fun `accueil, cours, retour et fiches`() {
-        ouvrir("accueil"); image("accueil"); assertTrue(e.debut); toucher("Progression"); image("accueil-bas")
-        toucher("Correspondances"); image("sujets"); toucher("Le signal lidar"); assertTrue(existe("Quitter")); toucher("Quitter"); toucher("←  Retour")
-        toucher("Cours"); image("cours-vent"); toucher("Époques"); image("cours-epoques"); toucher("Anglais"); image("cours-anglais")
-        r.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; r.waitForIdle(); assertTrue(existe("Tous les exercices"))
-        toucher("Fiches"); image("fiches"); r.onNode(hasSetTextAction()).performTextInput("cisaillement"); r.waitForIdle(); image("fiches-recherche")
-        toucher("Ajouter"); image("fiche-nouvelle"); toucher("Anglais"); toucher("Aucune en particulier"); image("fiche-thematique"); toucher("Verbes à particule"); toucher("Plusieurs d’un coup"); r.onNode(hasSetTextAction()).performTextInput("to linger = s’attarder\nto soar = monter en flèche"); image("fiche-lot"); toucher("Enregistrer")
-        assertEquals(2, e.depot.fiches.size); assertTrue(e.depot.fiches.all { it.tq == "particules" }); image("fiches-avis")
+    private fun retour() { r.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; r.waitForIdle() }
+    @Test fun `choisir un sujet, y travailler, en changer`() {
+        ouvrir("accueil"); image("accueil"); assertTrue(existe("Carnet") && existe("Vent") && existe("Histoire") && existe("Anglais") && existe("Mes sujets") && !existe("Cours"))
+        toucher("Vent"); image("accueil-vent"); assertTrue(existe("Girouette") && existe("État de la mer") && !existe("Chronologie") && !existe("Mot juste")); toucher("Progression"); image("accueil-vent-bas")
+        toucher("Cours"); image("cours-vent"); retour(); assertTrue(existe("Girouette")); toucher("←  Sujets"); assertTrue(existe("Carnet"))
+        toucher("Histoire"); image("accueil-epoques"); assertTrue(existe("Chronologie") && !existe("Isobares")); toucher("Correspondances"); image("portee"); toucher("Antiquité"); assertTrue(existe("Quitter")); toucher("Quitter"); toucher("←  Retour")
+        toucher("Cours"); image("cours-epoques"); toucher("Aujourd’hui"); retour(); toucher("Anglais"); image("accueil-anglais"); toucher("Cours"); image("cours-anglais"); toucher("Fiches"); image("fiches")
+        assertTrue(existe("Faux amis et calques") && !existe("Antiquité")); retour(); retour(); assertTrue(existe("Carnet"))
+    }
+    @Test fun `mes sujets, vide puis rempli`() {
+        ouvrir("sujet-libre"); image("libre-vide"); assertTrue(!existe("Cours")); toucher("Ajouter une fiche"); toucher("Plusieurs d’un coup"); r.onNode(hasSetTextAction()).performTextInput("a = un\nb = deux\nc = trois\nd = quatre"); toucher("Enregistrer")
+        assertTrue(existe("Rafale")); image("libre"); toucher("Correspondances"); assertTrue(existe("Quitter")); toucher("Quitter"); toucher("Fiches"); image("libre-fiches"); assertTrue(existe("a"))
+    }
+    @Test fun `chercher et ajouter des fiches`() {
+        ouvrir("fiches-vent"); r.onNode(hasSetTextAction()).performTextInput("cisaillement"); r.waitForIdle(); image("fiches-recherche")
+        toucher("Ajouter"); image("fiche-nouvelle"); toucher("Aucune en particulier"); toucher("Le signal lidar"); toucher("Plusieurs d’un coup"); r.onNode(hasSetTextAction()).performTextInput("Lobe = Forme du faisceau\nGain = Rapport d’amplification"); image("fiche-lot"); toucher("Enregistrer")
+        assertEquals(2, e.depot.fiches.size); assertTrue(e.depot.fiches.all { it.tq == "signal" }); image("fiches-avis")
     }
     @Test fun `modifier, supprimer, annuler`() {
-        e.depot.mettre(Fiche("", "epoques", "", "Chute d'essai", an = 1492)); ouvrir("fiches"); toucher("Chute d'essai"); toucher("Modifier")
+        e.depot.mettre(Fiche("", "epoques", "", "Chute d'essai", an = 1492)); ouvrir("fiches-epoques", "epoques"); toucher("Chute d'essai"); toucher("Modifier")
         r.onAllNodes(hasSetTextAction())[3].performTextInput("Une note"); toucher("Enregistrer"); assertEquals("Une note", e.depot.fiches[0].x)
         toucher("Supprimer"); assertEquals(0, e.depot.fiches.size); toucher("Annuler"); assertEquals(1, e.depot.fiches.size)
     }
@@ -180,13 +196,13 @@ class ThematiqueTest : Ecran() {
     /** Chaque thématique s'ouvre depuis la précédente. */
     @Test fun `toutes les thematiques`() {
         for ((i, c) in COURS.withIndex()) {
-            val l = contenu.thematiquesDe(c.first); if (i == 0) ouvrir("cours-${c.first}") else { toucher("Cours"); toucher(c.second) }
+            val l = contenu.thematiquesDe(c.id); if (i == 0) ouvrir("accueil") else { toucher("Aujourd’hui"); toucher("←  Sujets") }; toucher(c.nom); toucher("Cours")
             toucher(l[0].nom)
             l.forEachIndexed { k, t -> assertTrue(t.nom, existe(t.but)); image("theme-${t.id}"); if (k < l.lastIndex) toucher("Thématique suivante : ${l[k + 1].nom}") }
         }
     }
     @Test fun `parcours d'une thematique`() {
-        ouvrir("cours-epoques"); toucher(contenu.thematique("vingtieme")!!.nom); toucher("Chronologie")
+        ouvrir("cours-epoques", "epoques"); toucher(contenu.thematique("vingtieme")!!.nom); toucher("Chronologie")
         repeat(7) { toucher("Après") }; toucher("Voir le bilan"); attendre("Retour à la thématique"); image("theme-bilan"); toucher("Retour à la thématique"); assertTrue(existe(contenu.thematique("vingtieme")!!.but))
         assertTrue(e.depot.progres.mem.keys.all { e.fiche(it)!!.tq == "vingtieme" })
         toucher("Fiches"); r.waitForIdle()
@@ -201,7 +217,7 @@ class ThematiqueTest : Ecran() {
 
 /** Seulement avec -Dvues=<dossier> : chaque dossier et chaque cas en entier, sur un écran assez haut pour tout montrer. */
 class PlanchesTest : Ecran() {
-    private fun planches(l: List<String>) { org.junit.Assume.assumeTrue(System.getProperty("vues") != null); var i by androidx.compose.runtime.mutableStateOf(0); r.setContent { androidx.compose.runtime.key(i) { App(e, l[i]) } }; for (n in l.indices) { i = n; r.waitForIdle(); image("long-" + l[n]) } }
+    private fun planches(l: List<String>) { org.junit.Assume.assumeTrue(System.getProperty("vues") != null); var i by androidx.compose.runtime.mutableStateOf(0); r.setContent { androidx.compose.runtime.key(i) { App(e, listOf("sujet-vent", l[i])) } }; for (n in l.indices) { i = n; r.waitForIdle(); image("long-" + l[n]) } }
     @Test @Config(sdk = [35], qualifiers = "w400dp-h6500dp-hdpi") fun `dossiers`() = planches(contenu.dossiers.map { "dossier-${it.id}" })
     @Test @Config(sdk = [35], qualifiers = "w400dp-h2200dp-hdpi") fun `cas`() = planches(contenu.cas.map { "cas-${it.id}" })
 }
@@ -209,10 +225,10 @@ class PlanchesTest : Ecran() {
 /** Même parcours en nuit, en petit écran et avec de grands caractères : rien ne doit planter ni disparaître. */
 class SombreTest : Ecran() {
     @Test @Config(sdk = [35], qualifiers = "w400dp-h860dp-night-xhdpi") fun `nuit`() {
-        ouvrir("accueil"); image("nuit-accueil"); toucher("Cours"); image("nuit-cours")
+        ouvrir("accueil"); image("nuit-accueil"); toucher("Vent"); image("nuit-accueil-vent"); toucher("Cours"); image("nuit-cours")
     }
     @Test @Config(sdk = [35], qualifiers = "w400dp-h2600dp-night-xhdpi") fun `nuit, dossier`() { ouvrir("dossier-${contenu.dossiersDe("vent")[1].id}"); image("nuit-dossier"); toucher(contenu.questionsDe(contenu.dossiersDe("vent")[1].id)[0].t); image("nuit-question") }
     @Test @Config(sdk = [26], qualifiers = "w320dp-h568dp-xhdpi") fun `petit ecran, grands caracteres`() {
-        RuntimeEnvironment.setFontScale(1.5f); ouvrir("accueil"); image("petit-accueil"); toucher("Cours"); toucher("Fiches"); toucher("Aujourd’hui"); toucher("État de la mer"); toucher("Valider"); toucher("Suivant")
+        RuntimeEnvironment.setFontScale(1.5f); ouvrir("accueil"); image("petit-accueil"); toucher("Vent"); image("petit-accueil-vent"); toucher("Cours"); toucher("Fiches"); toucher("Aujourd’hui"); toucher("État de la mer"); toucher("Valider"); toucher("Suivant")
     }
 }

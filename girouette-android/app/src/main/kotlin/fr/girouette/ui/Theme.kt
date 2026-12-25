@@ -26,6 +26,8 @@ class Couleurs(
     val accent: Color, val juste: Color, val vues: Color, val s1: Color, val s2: Color, val neutre: Color, val h0: Color, val h1: Color,
 )
 val MER = Color(0xFF102F31)
+/** Le fond sombre propre à chaque sujet. */
+fun teinteDe(sujet: String) = when (sujet) { "vent" -> MER; "epoques" -> Color(0xFF3A221D); "anglais" -> Color(0xFF1D2A47); else -> Color(0xFF26302E) }
 val BON = Color(0xFF1B6B4B)
 val MAUVAIS = Color(0xFFA5351A)
 private val JOUR = Couleurs(

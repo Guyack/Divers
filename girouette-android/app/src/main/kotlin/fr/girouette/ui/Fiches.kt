@@ -49,29 +49,28 @@ private fun simple(t: String) = sansAccent(t).replace("œ", "oe").replace('’',
 
 private const val MIENNES = "miennes"
 
-/** Toutes les fiches, repliées par thématique ; ou, avec `tq`, celles d'une seule. */
+/** Les fiches d'un sujet, repliées par thématique ; ou celles d'une seule thématique. */
 @Composable
-fun EcranFiches(e: Etat, tq: String?, nav: Nav) {
-    val c = LocalCouleurs.current; var th by rememberSaveable { mutableStateOf("tout") }; var texte by rememberSaveable { mutableStateOf("") }; var ouvertes by rememberSaveable { mutableStateOf(listOf<String>()) }; var deplies by rememberSaveable { mutableStateOf(listOf(MIENNES)) }
-    val rang = remember { listOf(MIENNES) + e.contenu.thematiques.map { it.id } }; val theme = tq?.let { e.contenu.thematique(it) }; val toutOuvert = tq != null || texte.isNotBlank()
+fun EcranFiches(e: Etat, sujet: String, nav: Nav) {
+    val c = LocalCouleurs.current; val theme = e.contenu.thematique(sujet); val cours = e.coursDe(sujet); var texte by rememberSaveable { mutableStateOf("") }; var ouvertes by rememberSaveable { mutableStateOf(listOf<String>()) }; var deplies by rememberSaveable { mutableStateOf(listOf(MIENNES)) }
+    val rang = remember { listOf(MIENNES) + e.contenu.thematiques.map { it.id } }; val toutOuvert = theme != null || cours == "libre" || texte.isNotBlank()
     val toutes = e.toutes; val index = remember(toutes) { toutes.associate { it.id to simple(listOf(reponse(it), it.s, it.x, it.ex.orEmpty()).joinToString(" ")) } }
-    val groupes = remember(toutes, th, texte) { val mots = simple(texte).split(' ').filter { it.isNotEmpty() }; toutes.filter { f -> (tq == null || f.tq == tq) && (th == "tout" || f.th == th) && mots.all { it in index.getValue(f.id) } }.sortedBy { it.base }.groupBy { if (it.perso) MIENNES else it.tq }.toSortedMap(compareBy(rang::indexOf)) }
+    val groupes = remember(toutes, texte) { val mots = simple(texte).split(' ').filter { it.isNotEmpty() }; toutes.filter { f -> (f.th == sujet || f.tq == sujet) && mots.all { it in index.getValue(f.id) } }.sortedBy { it.base }.groupBy { if (it.perso) MIENNES else it.tq }.toSortedMap(compareBy(rang::indexOf)) }
     LazyColumn(Modifier.fillMaxSize()) {
         item("tete") {
             Page {
                 if (theme != null) Retour { nav.retour() }
-                Row(Modifier.fillMaxWidth().padding(top = if (theme != null) 0.dp else 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Titre("Fiches", Styles.h1); Bouton("Ajouter", principal = true) { nav.aller("fiche-nouvelle-${tq ?: if (th == "tout") "libre" else th}") } }
-                Espace(14.dp); Champ(texte, { texte = it }, Modifier.semantics { contentDescription = "Chercher dans les fiches" }, "Chercher un mot, une date…", clavier = KeyboardOptions(imeAction = ImeAction.Search)); Espace(6.dp)
-                if (theme != null) Doux(theme.nom) else Puces(listOf("tout" to "Tout") + e.contenu.themes.map { it.id to it.court }, th) { th = it }
-                if (groupes.isEmpty()) { Espace(18.dp); Texte(if (texte.isNotBlank()) "Rien ne correspond. Essaie un autre mot, ou ajoute la fiche." else "Aucune fiche ici pour l’instant. À partir de quatre fiches, elles entrent dans Rafale et Correspondances.") }
+                Row(Modifier.fillMaxWidth().padding(top = if (theme != null) 0.dp else 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Titre("Fiches", Styles.h1); Bouton("Ajouter", principal = true) { nav.aller("fiche-nouvelle-$sujet") } }
+                Doux(theme?.nom ?: sujet(cours).nom); Espace(12.dp); Champ(texte, { texte = it }, Modifier.semantics { contentDescription = "Chercher dans les fiches" }, "Chercher un mot, une date…", clavier = KeyboardOptions(imeAction = ImeAction.Search)); Espace(6.dp)
+                if (groupes.isEmpty()) { Espace(18.dp); Texte(if (texte.isNotBlank()) "Rien ne correspond. Essaie un autre mot, ou ajoute la fiche." else "Aucune fiche pour l’instant. À partir de quatre, elles entrent dans Rafale et Correspondances.") }
             }
         }
         for ((g, l) in groupes) {
             val ouvert = toutOuvert || g in deplies
             item("g-$g") {
                 Page {
-                    if (g == MIENNES || rang.indexOf(g) > 0 && e.contenu.thematiques.first { it.cours == e.contenu.thematique(g)!!.cours && it.id in groupes }.id == g) { Espace(26.dp); if (theme == null) { Titre(if (g == MIENNES) "Les tiennes" else e.contenu.themes.first { it.id == e.contenu.thematique(g)!!.cours }.nom); Espace(6.dp) }; Filet(c.encre) }
-                    if (theme == null || g == MIENNES) {
+                    if (g == MIENNES || rang.indexOf(g) > 0 && e.contenu.thematiques.first { it.cours == e.contenu.thematique(g)!!.cours && it.id in groupes }.id == g) { Espace(26.dp); Filet(c.encre) }
+                    if (theme == null && cours != "libre" || g == MIENNES && theme != null) {
                         Row(Modifier.fillMaxWidth().clickable(!toutOuvert, role = Role.Button) { deplies = if (ouvert) deplies - g else deplies + g }.semantics { if (!toutOuvert) stateDescription = if (ouvert) "Dépliée" else "Repliée" }.heightIn(min = 52.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                             Texte(if (g == MIENNES) "Mes fiches" else e.contenu.thematique(g)!!.nom, Styles.fort, modifier = Modifier.weight(1f)); Doux("${l.size}", Styles.moyen); if (!toutOuvert) Texte(if (ouvert) "−" else "+", Styles.fort)
                         }
@@ -123,7 +122,7 @@ fun EditerFiche(e: Etat, cle: String, nav: Nav) = Defilant {
     }
     Retour { nav.retour() }
     Titre(if (f != null) "Modifier la fiche" else "Nouvelle fiche", Styles.h1); Espace(18.dp)
-    Etiquette("Sujet") { Puces(e.contenu.themes.map { it.id to it.court }, th) { if (it != th) tq = ""; th = it } }
+    Etiquette("Sujet") { Puces(SUJETS.map { it.id to it.nom }, th) { if (it != th) tq = ""; th = it } }
     if (th != "libre") Etiquette("Thématique", "La fiche entre dans ses exercices") { Bouton(e.contenu.thematique(tq)?.nom ?: "Aucune en particulier", Modifier.fillMaxWidth(), centre = false) { choix = true } }
     if (choix) Dialog({ choix = false }) {
         Column(Modifier.clip(RoundedCornerShape(4.dp)).background(couleurs.fond).verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(8.dp)) {
@@ -152,8 +151,8 @@ fun Transfert(e: Etat, nav: Nav) = Defilant {
     Retour { nav.retour() }
     Titre("Transférer mes progrès", Styles.h1); Espace(20.dp)
     Titre("Reprendre des progrès"); Espace(8.dp)
-    Texte("Dans la version web, touche « Transférer mes progrès » en bas de l’écran Aujourd’hui, puis « Copier ». Reviens ici et ajoute-les : rien n’est perdu de ce que tu as déjà fait dans l’app.", Styles.lecture); Espace(14.dp)
-    BoutonLarge("Coller et ajouter") { nav.avis = Avis(if (e.depot.importer(presse.getText()?.text.orEmpty())) "Progrès ajoutés." else "Le presse-papiers ne contient pas de progrès Girouette.") }
+    Texte("Dans la version web, touche « Transférer mes progrès » en bas de l’accueil, puis « Copier ». Reviens ici et ajoute-les : rien n’est perdu de ce que tu as déjà fait dans l’app.", Styles.lecture); Espace(14.dp)
+    BoutonLarge("Coller et ajouter") { nav.avis = Avis(if (e.depot.importer(presse.getText()?.text.orEmpty())) "Progrès ajoutés." else "Le presse-papiers ne contient pas de progrès à ajouter.") }
     Espace(32.dp); Titre("Envoyer vers un autre téléphone"); Espace(8.dp)
     Texte("Copie tes progrès et tes fiches, envoie-les par le moyen de ton choix, puis colle-les dans cet écran sur l’autre téléphone.", Styles.lecture); Espace(14.dp)
     BoutonLarge("Copier mes progrès", principal = false) { presse.setText(AnnotatedString(e.depot.exporter())); nav.avis = Avis("Progrès copiés.") }

@@ -25,58 +25,55 @@ class Etat(val contenu: Contenu, val depot: Depot) {
         val l = contenu.dossiersDe(cours); val n = contenu.cas.count { casFait(it.id) }
         return "${pluriel(l.count { fini(it.id) }, "dossier")} sur ${l.size}" + if (cours == "vent") ", $n ${if (n > 1) "études" else "étude"} de cas sur ${contenu.cas.size}" else ""
     }
-    /** Dossier conseillé : le vent deux jours sur trois, puis l'histoire et l'anglais. */
-    fun prochainDossier(cours: String? = null, auj: Long = jour()): Dossier? {
-        val ordre = if (cours != null) listOf(cours) else if (auj % 3 < 2) listOf("vent", "epoques", "anglais") else if (auj % 6 == 2L) listOf("epoques", "anglais", "vent") else listOf("anglais", "epoques", "vent")
-        return ordre.firstNotNullOfOrNull { c -> contenu.dossiersDe(c).firstOrNull { !fini(it.id) } }
-    }
-    /** Identifiants des questions de cours et des fiches à revoir aujourd'hui. */
-    fun dues(tq: String? = null, auj: Long = jour()) = (if (tq == null) contenu.questions.map { it.id } + posables.map { it.id } else elements(tq)).filter { id -> mem[id]?.let { it.du <= auj } == true }
-    /** Questions de contrôle et fiches d'une thématique. */
-    private fun elements(tq: String) = contenu.dossiersDuTheme(tq).flatMap { d -> contenu.questionsDe(d.id).map { it.id } } + posablesDe(tq).map { it.id }
+    fun prochainDossier(cours: String) = contenu.dossiersDe(cours).firstOrNull { !fini(it.id) }
+    /** Le sujet d'une thématique, ou le sujet lui-même. */
+    fun coursDe(sujet: String) = contenu.thematique(sujet)?.cours ?: sujet
+    /** Ce qu'il faut revoir aujourd'hui dans un sujet ou une thématique. */
+    fun dues(sujet: String, auj: Long = jour()) = elements(sujet).filter { id -> mem[id]?.let { it.du <= auj } == true }
+    /** Questions de contrôle et fiches d'un sujet ou d'une thématique. */
+    private fun elements(sujet: String) = contenu.dossiers.filter { it.tq == sujet || contenu.coursDe(it) == sujet }.flatMap { d -> contenu.questionsDe(d.id).map { it.id } } + posablesDe(sujet).map { it.id }
     /** Énoncés à proposer : à revoir, puis jamais vus, puis les moins sus. */
     fun calculsDuJour(tq: String? = null) = melanger(if (tq == null) CALCULS.keys.toList() else contenu.calculsDuTheme(tq)).sortedBy { k -> val m = mem["calc-$k"]; if (m == null) 1 else if (m.du <= jour()) 0 else 2 + m.n }.take(3)
 
-    fun exercicesFaits() = depot.faitLe(jour()).filter { it in JEUX }
-    fun prochainExercice(): String { val faits = exercicesFaits(); val p = programme(jour()); return p.firstOrNull { it !in faits } ?: p[faits.size % p.size] }
+    /** Les exercices d'un sujet, dans l'ordre du jour. */
+    fun programmeDe(cours: String) = exercicesDe(cours).toSet().let { l -> programme(jour()).filter { it in l } }
+    fun prochainExercice(cours: String): String? { val p = programmeDe(cours); return p.firstOrNull { !depot.fait(it, cours) } ?: p.randomOrNull() }
 
     class Acquis(val acquises: Int, val vues: Int, val total: Int)
-    fun acquis(theme: String): Acquis {
-        val ids = posables.filter { it.th == theme }.map { it.id } + if (COURS.any { it.first == theme }) contenu.dossiersDe(theme).flatMap { d -> contenu.questionsDe(d.id).map { it.id } } else emptyList()
-        return acquis(ids)
-    }
-    fun acquisDuTheme(tq: String) = acquis(elements(tq))
-    private fun acquis(ids: List<String>): Acquis {
-        return Acquis(ids.count { (mem[it]?.n ?: 0) >= ACQUIS }, ids.count { it in mem }, ids.size)
-    }
-
-    /** Les exercices qu'une thématique, ou « Mes sujets », a assez de fiches pour alimenter. */
+    fun acquis(sujet: String): Acquis { val ids = elements(sujet); return Acquis(ids.count { (mem[it]?.n ?: 0) >= ACQUIS }, ids.count { it in mem }, ids.size) }
+    /** Les exercices qu'un sujet ou une thématique a assez de fiches pour alimenter. */
     fun exercicesDe(sujet: String): List<String> {
         val l = posablesDe(sujet)
         return listOfNotNull(
-            "souffle".takeIf { sujet == "observer" }, "isobares".takeIf { sujet == "observer" || sujet == "equilibres" },
+            "souffle".takeIf { sujet == "observer" || sujet == "vent" }, "isobares".takeIf { sujet in listOf("observer", "equilibres", "vent") },
             "mot".takeIf { l.count(::composable) >= 6 }, "frise".takeIf { l.count { it.an != null } >= 8 },
             "paires".takeIf { paires(l, emptyMap(), 0).size >= 4 }, "rafale".takeIf { l.size >= if (sujet == "libre") 4 else 8 },
         )
     }
 
     class Etape(val nom: String, val texte: String, val route: String, val fait: Boolean)
-    /** Le programme du jour : revoir ce qui est dû, lire, calculer, s'exercer. */
-    fun plan(): List<Etape> {
-        val faits = depot.faitLe(jour()); val du = dues().size; val d = prochainDossier(); val j = prochainExercice()
+    /** Le programme du jour d'un sujet : revoir ce qui est dû, lire, calculer, s'exercer. */
+    fun plan(cours: String): List<Etape> {
+        val du = dues(cours).size; val d = prochainDossier(cours); val j = prochainExercice(cours); fun fait(t: String) = depot.fait(t, cours)
         return listOfNotNull(
-            if (du > 0 || "revision" in faits) Etape("Révision", if (du > 0) "${pluriel(du, "question")} à revoir" else "Tout est revu", "revision", du == 0) else null,
-            d?.let { Etape(it.titre, "Dossier : ${contenu.thematique(it.tq)!!.nom}", "dossier-${it.id}", "lecture" in faits) },
-            Etape("Applications numériques", "Trois calculs sur le vent et le lidar", "calculs", "calculs" in faits),
-            Etape(EXERCICES.getValue(j).nom, "Exercice. ${EXERCICES.getValue(j).but}", "jeu-$j-tout", exercicesFaits().isNotEmpty()),
+            if (du > 0 || fait("revision")) Etape("Révision", if (du > 0) "${pluriel(du, "question")} à revoir" else "Tout est revu", "revision-$cours", du == 0) else null,
+            d?.let { Etape(it.titre, "Dossier : ${contenu.thematique(it.tq)!!.nom}", "dossier-${it.id}", fait("lecture")) },
+            if (cours == "vent") Etape("Applications numériques", "Trois calculs sur le vent et le lidar", "calculs", fait("calculs")) else null,
+            j?.let { Etape(EXERCICES.getValue(it).nom, "Exercice. ${EXERCICES.getValue(it).but}", "jeu-$it-$cours", programmeDe(cours).any(::fait)) },
         )
     }
-    val debut get() = depot.progres.jours.isEmpty()
-    fun resume(): String {
-        if (debut) return "Le vent, l’anglais, l’histoire."
-        val s = serie(depot.progres.jours.keys, jour()); val n = plan().count { !it.fait }
-        return listOfNotNull(if (s > 1) "$s jours de suite" else null, if (n > 0) "${pluriel(n, "étape")} aujourd’hui" else "programme du jour terminé").joinToString(", ").replaceFirstChar { it.uppercase() }
+    /** Vrai tant que rien n'a été travaillé dans ce sujet. */
+    fun debut(cours: String) = elements(cours).none { it in mem }
+    fun resume(cours: String): String {
+        val total = elements(cours).size; val du = dues(cours).size; val n = plan(cours).count { !it.fait }
+        return when {
+            debut(cours) -> if (cours == "libre" && total > 0) pluriel(total, "fiche") else sujet(cours).phrase
+            du > 0 -> "${pluriel(du, "question")} à revoir"
+            n > 0 -> "${pluriel(n, "étape")} aujourd’hui"
+            else -> "Programme du jour terminé"
+        }
     }
+    fun serie() = serie(depot.progres.jours.keys, jour())
 }
 
 /** `sujet` : l'exercice se fait sur un sujet au choix. */

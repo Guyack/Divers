@@ -19,7 +19,8 @@ const dossiers = [...DOSSIERS, ...DOSSIERS_AUTRES], tqDossier = classer('dossier
 for (const f of FICHES) if (THEMATIQUES.find((t) => t.id === tqFiche[f.id]).cours !== f.th) throw new Error(`${f.id} : thématique d'un autre cours`);
 const rang = (d) => THEMATIQUES.findIndex((t) => t.id === tqDossier[d.id]);
 const contenu = {
-  themes: Object.entries(THEMES).map(([id, t]) => ({ id, ...t })),
+  // Ici, la partie histoire s'appelle simplement « Histoire ».
+  themes: Object.entries({ ...THEMES, epoques: { nom: 'Histoire', court: 'Histoire' } }).map(([id, t]) => ({ id, ...t })),
   beaufort: BEAUFORT.map(([nom, vitesse, noeuds, vagues, terre, mer]) => ({ nom, vitesse, noeuds, vagues, terre, mer })),
   fiches: FICHES.map((f) => ({ ...f, tq: tqFiche[f.id] })),
   thematiques: THEMATIQUES.map(({ id, cours, nom, but }) => ({ id, cours, nom, but })),
