@@ -539,6 +539,26 @@ export function appliquerEmpiecement(pieces, devant, dos, p) {
   return { avance: !!A, lignes: [{ zone: 'long', dos: true, pts: B.pts }, ...(A ? [{ zone: 'long', dos: false, pts: A.pts }] : [])] };
 }
 
+const PLI = 2; // le dos reçoit 2 cm de plus de chaque côté du milieu
+/** Pli creux au milieu dos, sous l'empiècement : la pièce s'élargit au pli du tissu, sur toute sa hauteur. */
+export function ouvrirPli(pieces, empiecement) {
+  const d = ([x, y]) => [x + PLI, y];
+  pieces.forEach((q, i) => {
+    if (q.id.split('~')[0] !== 'corsage-dos' || !q.pli) return;
+    const n = q.bords.length, axe = (v) => Math.abs(v[0]) < 1e-6, bords = q.bords.map((b, k) => {
+      if (b.nom === 'milieu') return b;
+      const avant = q.bords[(k + n - 1) % n].nom === 'milieu', apres = q.bords[(k + 1) % n].nom === 'milieu';
+      return { ...b, pts: [...(avant && axe(b.pts[0]) ? [b.pts[0]] : []), ...b.pts.map(d), ...(apres && axe(b.pts.at(-1)) ? [b.pts.at(-1)] : [])] };
+    });
+    const haut = Math.min(...q.bords.find((b) => b.nom === 'milieu').pts.map((v) => v[1])), premier = !pieces.slice(0, i).some((o) => o.pliCreux);
+    pieces[i] = { ...q, bords, couture: bords.flatMap((b) => b.pts), coupe: contourCoupe(bords), pinces: q.pinces.map((o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) && typeof v[0] === 'number' && v.length === 2 ? d(v) : k === 'cap' && Array.isArray(v?.[0]) ? v.map(d) : v]))), losanges: (q.losanges ?? []).map((o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? d(v) : v]))),
+      crans: [...q.crans.map((c) => ({ ...c, p: d(c.p) })), ...(premier ? [{ p: [PLI, haut], d: [0, -1], l: 0.8 }] : [])], droitFil: q.droitFil.map(d), texte: d(q.texte), notes: premier ? [...q.notes, `Pli creux de ${2 * PLI} cm : cran sur le milieu dos`] : q.notes, pliCreux: true };
+  });
+  const y = empiecement.lignes[0].pts.find((v) => v[0] < 0.01)?.[1] ?? empiecement.lignes[0].pts.reduce((m, v) => (v[0] < m[0] ? v : m))[1];
+  empiecement.pli = true;
+  empiecement.lignes.push({ zone: 'long', dos: true, pts: Array.from({ length: 9 }, (_, i) => [0.05, y + i * 1.5]) }); // le pli se perd dans le bas
+}
+
 /** Largeur libre à droite d'un point, jusqu'au contour. */
 function placeA(c, [x, y]) {
   const xs = c.flatMap((u, k) => { const v = c[(k + 1) % c.length]; return u[1] > y !== v[1] > y ? [u[0] + ((v[0] - u[0]) * (y - u[1])) / (v[1] - u[1])] : []; }).filter((v) => v > x);
@@ -597,7 +617,7 @@ export function modelesDecoupe(q, p) {
   }
   if (q.zone === 'corsage' || q.zone === 'long') {
     const poitrine = pincesDe(q).find((d) => d.cle === 'cote.0'), taille = pincesDe(q).find((d) => d.bord === 'taille'), bas = q.zone === 'long' ? 'ourlet' : 'taille';
-    if (!q.dos || p.empiecement !== 'epaules') barre('empiecement', 'Empiècement', 'emmanchure', q.tip[1] + (q.P[1] - q.tip[1]) * (q.dos ? 0.4 : 0.35));
+    if (!q.dos || p.empiecement === 'sans') barre('empiecement', 'Empiècement', 'emmanchure', q.tip[1] + (q.P[1] - q.tip[1]) * (q.dos ? 0.4 : 0.35));
     if (!manteau(p)) l.push({ cle: 'princesse', nom: 'Depuis l’épaule', decoupe: { ...o, a: { bord: 'epaule', t: 0.5 }, b: { bord: bas, t: taille?.t ?? 0.55 }, dx: q.zone === 'long' ? -0.6 : 0 }, ...(poitrine ? { pince: { zone: q.zone, dos: q.dos, de: 'cote', i: 0, bord: 'epaule', t: 0.5, dl: 0 } } : {}) });
     l.push({ cle: 'arrondie', nom: 'Depuis l’emmanchure', decoupe: { ...o, a: { bord: 'emmanchure', t: 0.55 }, b: { bord: bas, t: taille?.t ?? 0.55 }, dx: poitrine ? 0 : q.zone === 'long' ? -2 : -1, dy: poitrine ? 0 : -2 }, ...(poitrine ? { pince: { zone: q.zone, dos: q.dos, de: 'cote', i: 0, bord: 'emmanchure', t: 0.55, dl: 0 } } : {}) });
     if (q.zone === 'long') barre('taille', 'À la taille', 'cote', 0);

@@ -68,7 +68,8 @@ export const CHOIX = {
   ouverture: { dos: 'Fermé au dos', devant: 'Boutonné devant' },
   poches: { sans: 'Sans', plaquees: 'Plaquées', couture: 'Dans la couture', rabat: 'À rabat', kangourou: 'Kangourou' },
   boutonnage: { droit: 'Droit, un rang', croise: 'Croisé, deux rangs' },
-  empiecement: { sans: 'Uni', epaules: 'À empiècement' },
+  empiecement: { sans: 'Uni', epaules: 'À empiècement', pli: 'Empiècement et pli' },
+  lien: { sans: 'Sans', nouer: 'À nouer' },
   pan: { droit: 'Droit', arrondi: 'Arrondi', pointes: 'En pointes' },
 };
 export const veste = (p) => p.vetement === 'veste';
@@ -98,6 +99,7 @@ export const POSSIBLE = {
   fente: (p) => !court(p.vetement) && !jambes(p.vetement) && (p.ouverture !== 'devant' || manteau(p)) && !p.volant,
   boutonnage: manteau,
   empiecement: (p) => p.vetement === 'chemise',
+  lien: (p) => ['manteau', 'trapeze'].includes(p.vetement),
   pan: (p) => ['chemise', 'gilet'].includes(p.vetement),
   doublure: (p) => ['jupe', 'robe', 'trapeze', 'gilet'].includes(p.vetement) || manteau(p),
 };
@@ -125,7 +127,7 @@ export function permis(p, cle, v) {
 }
 /** Réglages de départ d'un vêtement, selon la personne. */
 export function depart(vetement, genre, hh = 20) {
-  const h = genre === 'homme', base = { vetement, manche: 'sans', col: 'sans', ouverture: 'dos', poches: 'sans', volant: 0, fente: 0, bas: 'lisse', evasement: 12, formeEncolure: 'rond', decolleteDevant: 2, decolleteDos: 0, echancrure: 1, aisancePoitrine: 4, aisanceHanches: 4, longueur: 60, longueurManche: 24, empiecement: 'sans', pan: 'droit', doublure: false, boutonnage: 'droit', cassure: 14 };
+  const h = genre === 'homme', base = { vetement, manche: 'sans', col: 'sans', ouverture: 'dos', poches: 'sans', volant: 0, fente: 0, bas: 'lisse', evasement: 12, formeEncolure: 'rond', decolleteDevant: 2, decolleteDos: 0, echancrure: 1, aisancePoitrine: 4, aisanceHanches: 4, longueur: 60, longueurManche: 24, empiecement: 'sans', lien: 'sans', pan: 'droit', doublure: false, boutonnage: 'droit', cassure: 14 };
   return { ...base, ...{
     haut: { longueur: hh + 1 }, top: { longueur: hh + 4, aisancePoitrine: 8 }, trapeze: { aisancePoitrine: 8 },
     chemise: { empiecement: 'epaules', pan: 'arrondi', longueur: hh + (h ? 12 : 9), aisancePoitrine: h ? 14 : 10, evasement: h ? 0 : 6, manche: 'poignet', longueurManche: h ? 63 : 58, col: 'chemise', ouverture: 'devant', poches: h ? 'plaquees' : 'sans' },
@@ -155,7 +157,7 @@ export function nettoyer(p) {
   r.doublure = p?.doublure === true;
   if (!POSSIBLE.ouverture(r)) r.ouverture = ['chemise', 'gilet'].includes(r.vetement) || manteau(r) ? 'devant' : 'dos';
   if (!permis(r, 'formeEncolure', r.formeEncolure)) r.formeEncolure = 'rond';
-  for (const k of ['bas', 'manche', 'col', 'poches', 'boutonnage', 'empiecement', 'pan']) if (!POSSIBLE[k](r) || !permis(r, k, r[k])) r[k] = Object.keys(CHOIX[k])[0];
+  for (const k of ['bas', 'manche', 'col', 'poches', 'boutonnage', 'empiecement', 'lien', 'pan']) if (!POSSIBLE[k](r) || !permis(r, k, r[k])) r[k] = Object.keys(CHOIX[k])[0];
   if (manteau(r) && r.manche === 'sans') r.manche = 'droite';
   if (colDebout(r) || r.col === 'tailleur') r.decolleteDevant = r.decolleteDos = r.echancrure = 0; // le pied de col suit la base du cou
   if (r.pan !== 'droit') r.ourlet = Math.min(r.ourlet, 1); // un bas en courbe ou en pointe ne se replie pas plus

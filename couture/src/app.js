@@ -397,7 +397,7 @@ form.addEventListener('click', (e) => {
   });
 });
 /** Un style de manteau règle d'un coup la coupe, le col et les poches ; la fente ne change que si le style le demande. */
-const enStyle = (k) => { const [, o, longueur] = stylesDe(etat)[k]; return { formeEncolure: 'rond', decolleteDevant: 2, decolleteDos: 0, echancrure: 1, ...o, longueur }; };
+const enStyle = (k) => { const [, o, longueur] = stylesDe(etat)[k]; return { formeEncolure: 'rond', decolleteDevant: 2, decolleteDos: 0, echancrure: 1, lien: 'sans', ...o, longueur }; };
 /** Choisir une couleur pour le tissu lui-même quitte la photo. */
 const teindre = (c) => ({ [cible]: c, ...(cible === 'couleur' && etat.motif === 'photo' ? { motif: 'uni' } : {}) });
 const direPhoto = (gardee, texte = 'La photo est trop lourde pour être gardée : il faudra la reprendre à la prochaine visite.') => { $('msg-photo').hidden = gardee; $('msg-photo').textContent = gardee ? '' : texte; };

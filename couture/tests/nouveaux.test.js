@@ -10,6 +10,7 @@ import { stylesDe } from '../src/manteau.js';
 import { aire, longueur } from '../src/geom.js';
 import { dedans, ecartsManche, modelesDecoupe, placerPoint, remede } from '../src/libre.js';
 import { verifier } from './cousu.js';
+import { creerSimulation, TISSUS } from '../src/simulation.js';
 import { verifierTombe } from './tombe.js';
 
 const de = (vetement, genre, t, o = {}) => ({ genre, ...mesuresStandard(t, genre), ...depart(vetement, genre), ...o });
@@ -136,4 +137,45 @@ test('bas arrondi et bas en pointes : côtés égaux, ourlet étroit, tombé en 
   assert.equal(nettoyer({ vetement: 'chemise', pan: 'pointes' }).pan, 'droit');
   assert.equal(nettoyer({ vetement: 'robe', pan: 'arrondi', empiecement: 'epaules' }).pan, 'droit');
   assert.equal(nettoyer({ vetement: 'chemise' }).empiecement, 'sans'); // un modèle déjà enregistré ne change pas
+});
+
+test('pli d’aisance : le dos s’élargit de 4 cm sous l’empiècement, le reste ne change pas', () => {
+  for (const genre of ['femme', 'homme']) for (const t of GENRES[genre].tailles) {
+    const [r, sans] = ['pli', 'epaules'].map((empiecement) => tracer(de('chemise', genre, t, { empiecement }))), nom = `${genre} ${t}`, q = (j, id) => j.pieces.find((v) => v.id === id), b = (v, n) => longueur(v.bords.find((o) => o.nom === n).pts);
+    verifier(r, nom);
+    const [D, D0] = [r, sans].map((j) => q(j, 'corsage-dos'));
+    for (const n of ['decoupe', 'ourlet']) assert.ok(Math.abs(b(D, n) - b(D0, n) - 2) < 0.02, `${nom} : ${n}`);
+    for (const n of ['cote', 'emmanchure', 'milieu']) assert.ok(Math.abs(b(D, n) - b(D0, n)) < 1e-6, `${nom} : ${n}`);
+    assert.ok(D.coupe.every((v) => v[0] > -1e-6) && D.pli, `${nom} : toujours au pli`);
+    assert.ok(D.crans.some((c) => c.p[0] === 2) && D.notes.some((n) => /Pli creux de 4 cm/.test(n)), nom);
+    for (const id of ['empiecement', 'corsage-devant']) assert.deepEqual(q(r, id).coupe, q(sans, id).coupe);
+  }
+  // Dos coupé en travers : le pli descend dans les deux morceaux, noté une seule fois.
+  const o = de('chemise', 'homme', 50, { empiecement: 'pli' }), dos = tracer(o).dessin.find((d) => d.zone === 'long' && d.dos), m = modelesDecoupe(dos, tracer(o).params).find((v) => v.cle === 'taille');
+  const r = tracer({ ...o, libre: { decoupes: [m.decoupe] } }), l = r.pieces.filter((v) => v.id.startsWith('corsage-dos'));
+  verifier(r, 'dos coupé'); assert.equal(l.length, 2); assert.equal(l.filter((v) => v.notes.some((n) => /Pli creux/.test(n))).length, 1);
+  const coutures = l.map((v) => v.bords.filter((q) => q.nom === 'decoupe').map((q) => longueur(q.pts))).sort((a, b) => a.length - b.length);
+  assert.ok(coutures[1].some((v) => Math.abs(v - coutures[0][0]) < 0.02), 'les deux morceaux se cousent');
+  assert.match(texte(etapes(tracer(o), 'oxford')), /Former le pli creux/);
+});
+
+test('ceinture à nouer : pièces, serrage à la taille, tombé en 3D', () => {
+  for (const [v, genre, t, tissu] of [['manteau', 'femme', 40, 'lainage'], ['manteau', 'homme', 56, 'lainage'], ['trapeze', 'femme', 44, 'popeline']]) {
+    const [r, sans] = ['nouer', 'sans'].map((lien) => tracer(de(v, genre, t, { lien }))), nom = `${v} ${genre}`;
+    verifier(r, nom);
+    assert.deepEqual(r.pieces.filter((q) => !sans.pieces.some((o) => o.id === q.id)).map((q) => q.id), ['lien', 'passant']);
+    const c = creerCorps(r.params), m = mailler(r, c, 2.6), fin = raffiner(m, m.positions);
+    assert.ok(m.serre.ids.length > 40 && fin.serre.ids.length > m.serre.ids.length && fin.serre.k === m.serre.k, nom);
+    assert.ok(m.serre.tour > c.tour(0) + 2 && m.serre.tour < r.demis.reduce((s, q) => s + 2 * q.S[0], 0), `${nom} : elle serre sans écraser`);
+    assert.ok(2 * r.lien.pieces[0].h > r.lien.tour + 70, `${nom} : assez longue pour se nouer`);
+    const s = creerSimulation(m, c, TISSUS[tissu]);
+    for (let i = 0; i < 200; i++) s.avancer();
+    assert.ok(s.vitesse < 1, `${nom} : au repos (${s.vitesse.toFixed(2)})`);
+    const large = Math.max(...m.serre.ids.filter((i) => Math.abs(s.x[i + 1]) < 1.5).map((i) => Math.abs(s.x[i])));
+    assert.ok(large < c.section(0)[0] * m.serre.k + 0.6, `${nom} : le tissu est serré (${large.toFixed(1)})`);
+    assert.match(texte(etapes(r, tissu)), /passants/);
+  }
+  verifierTombe(de('manteau', 'femme', 40, { lien: 'nouer' }), 'lainage');
+  assert.equal(nettoyer({ vetement: 'manteau' }).lien, 'sans');
+  assert.equal(nettoyer({ vetement: 'chemise', lien: 'nouer' }).lien, 'sans');
 });

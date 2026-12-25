@@ -3,16 +3,16 @@ import { longueur } from './geom.js';
 import { bordCote, colDebout, jambes, maille, manteau, nettoyer, PATTE, sansTaille, tracerBas } from './jupe.js';
 import { actives, corriger, nettoyerRetouches } from './retouches.js';
 import { appliquerPincements, nettoyerPincements } from './pincer.js';
-import { accorderTaille, appliquerDecoupes, appliquerEmpiecement, nettoyerLibre, vide } from './libre.js';
+import { accorderTaille, appliquerDecoupes, appliquerEmpiecement, ouvrirPli, nettoyerLibre, vide } from './libre.js';
 import { tracerPantalon } from './pantalon.js';
 import { tracerCorsage, tracerLong } from './corsage.js';
 import { ajoutsManteau, boutonsManteau, pansManteau, pocheRabat, tracerColTailleur } from './manteau.js';
-import { faire, placerBoutons, quartVolant, tracerBande, tracerBordCote, tracerCapuche, tracerCol, tracerColDebout, tracerKangourou, tracerManche, tracerPatte, tracerPoches, tracerVolant } from './details.js';
+import { faire, placerBoutons, quartVolant, tracerBande, tracerBordCote, tracerCapuche, tracerCol, tracerColDebout, tracerKangourou, tracerLien, tracerManche, tracerPatte, tracerPoches, tracerVolant } from './details.js';
 
 /** Parties qu'on peut couper dans une autre couleur, et les pièces qu'elles regroupent. */
 export const PARTIES = {
   col: ['Col', 'col', 'pied', 'bande', 'capuche'], manche: ['Manches', 'manche', 'manche-dessous'], poignet: ['Poignets', 'poignet', 'bracelet'], patte: ['Patte de boutonnage', 'patte'],
-  revers: ['Revers', 'revers'], poche: ['Poches', 'poche', 'rabat'], ceinture: ['Ceinture', 'ceinture'], bordcote: ['Bord-côte', 'bordcote'], volant: ['Volant', 'volant'], bas: ['Bas', 'devant', 'dos'],
+  revers: ['Revers', 'revers'], poche: ['Poches', 'poche', 'rabat'], ceinture: ['Ceinture', 'ceinture'], lien: ['Ceinture à nouer', 'lien', 'passant'], bordcote: ['Bord-côte', 'bordcote'], volant: ['Volant', 'volant'], bas: ['Bas', 'devant', 'dos'],
 };
 /** Partie d'une pièce ; le bas ne se détache que s'il est coupé séparément du haut. */
 export function partieDe(patron, id) {
@@ -64,7 +64,7 @@ export function tracer(reglages) {
   if (manteau(p)) {
     const [d, a] = b.pieces, c = pansManteau(p, haut.devant, haut.dos, d, a, faire);
     pieces.push(...c.pieces); r.doublures = c.doublures;
-    if (p.doublure) r.doublures.push(...tracerManche({ ...p, longueurManche: p.longueurManche - 2 }, haut.devant, haut.dos).pieces.map((q) => ({ ...q, id: `dl-${q.id}`, titre: q.id === 'manche' && p.manche !== 'deux' ? 'Doublure manche' : `Doublure ${q.titre.toLowerCase()}` })));
+    if (p.doublure) r.doublures.push(...tracerManche({ ...p, longueurManche: p.longueurManche - 2 }, haut.devant, haut.dos).pieces.map((q) => ({ ...q, id: `dl-${q.id}`, titre: q.id === 'manche' && p.manche !== 'deux' ? 'Doublure manche' : `Doublure ${q.titre.toLowerCase().replace(' de ', ' ')}` })));
     ajouts.push(...ajoutsManteau(p, haut.devant)); boutons.push(...boutonsManteau(p, haut.devant));
   }
   if (p.poches === 'rabat') {
@@ -100,8 +100,10 @@ export function tracer(reglages) {
   r.libre = libre;
   // Tout ce qui se dessine à la main : le corps, puis la manche, le col et le revers.
   r.dessin = [...b.demis.filter((q) => q.zone !== 'volant'), ...(r.manche ? [r.manche] : []), ...(r.manche?.sous ? [r.manche.sous] : []), ...(r.col?.formes ?? plats), ...(haut?.devant.revers ? [haut.devant.revers.forme] : [])];
-  if (p.empiecement === 'epaules') r.empiecement = appliquerEmpiecement(pieces, haut.devant, haut.dos, p);
+  if (p.lien === 'nouer') { r.lien = tracerLien(p); pieces.push(...r.lien.pieces); }
+  if (p.empiecement !== 'sans') r.empiecement = appliquerEmpiecement(pieces, haut.devant, haut.dos, p);
   r.decoupes = appliquerDecoupes(pieces, r.dessin, p, libre.decoupes);
+  if (r.empiecement && p.empiecement === 'pli') ouvrirPli(pieces, r.empiecement);
   r.principales = pieces.filter((q) => /^(corsage-)?(devant|dos)(~|$)/.test(q.id));
   // Le tracé d'avant retouches et dessin libre accompagne chaque pièce, pour voir ce qui a bougé.
   if (Object.keys(r.retouches).length || !vide(libre)) {

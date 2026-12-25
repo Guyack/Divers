@@ -459,6 +459,13 @@ export function mailler(patron, corps, pas = 2) {
   const manchettes = bras && M.manchette ? bras.flatMap((pc) => attacher(pc, M.manchette)) : []; // petits boutons du bas de manche
   const surpiqures = patron.traits.flatMap((t) => (t.seul ? zones[t.zone][0].slice(0, 1) : zones[t.zone][0]).map((pc) => attacher(pc, reechantillonner(t.pts, 40))));
 
+  // Ceinture nouée : elle serre le tissu dans une bande à la taille, sans le comprimer plus que d'un cinquième.
+  let serre = null;
+  if (patron.lien) {
+    const corpsT = corps.tour(0), tour = Math.max(corpsT + (manteau(p) ? 11 : 3), corsage.reduce((s, q) => s + 2 * q.S[0], 0) * 0.82), k = tour / corpsT, n = 180;
+    serre = { h: patron.lien.h / 2, k, rayons: Array.from({ length: n + 1 }, (_, i) => Math.hypot(...corps.surface(0, (i / n) * Math.PI))), tour };
+  }
+
   // Numérotation compacte des particules.
   const num = new Map(), particule = new Int32Array(parent.length), x = [], cpt = [];
   for (let i = 0; i < parent.length; i++) {
@@ -474,7 +481,7 @@ export function mailler(patron, corps, pas = 2) {
   // La ceinture s'arrête là où le corps la remplit.
   let retenue = 0;
   while (retenue > corps.retenue && corps.tour(retenue) + 0.75 < patron.chiffres.tourTaille) retenue -= 0.25;
-  return tisser({ pas, finesse: 1, retenue: Math.max(corps.retenue, retenue - 1), tombant, ajouts, boutons: [...boutons, ...manchettes], petits: boutons.length, niveaux: [...patron.boutons.map((b) => b.niveau ?? 0), ...manchettes.map(() => 0)], surpiqures, positions: Float64Array.from(x), particule, pieces });
+  return tisser({ pas, finesse: 1, retenue: Math.max(corps.retenue, retenue - 1), tombant, serre, ajouts, boutons: [...boutons, ...manchettes], petits: boutons.length, niveaux: [...patron.boutons.map((b) => b.niveau ?? 0), ...manchettes.map(() => 0)], surpiqures, positions: Float64Array.from(x), particule, pieces });
 }
 
 /** Triangles, arêtes (longueur au repos lue sur le patron) et plis entre triangles voisins. */
@@ -526,6 +533,7 @@ function tisser(m) {
     }
   }
   plis.push(...raides.values());
+  if (m.serre) m.serre = { ...m.serre, ids: [...new Set(pieces.filter((q) => q.nom === 'corsage').flatMap((q) => q.pts.flatMap((v, i) => (Math.abs(v[1]) < 14 ? [3 * particule[q.base + i]] : []))))] };
   return Object.assign(m, { taille, tris, triPlat, liens, plis });
 }
 
@@ -571,7 +579,7 @@ export function raffiner(m, x) {
     return [B + jk, B + ki, B + ij, 1 - 2 * u, 1 - 2 * v, 1 - 2 * w];
   };
   const r = {
-    pas: m.pas / 2, retenue: m.retenue, finesse: 2 * m.finesse, pieces,
+    pas: m.pas / 2, retenue: m.retenue, finesse: 2 * m.finesse, pieces, serre: m.serre,
     tombant: m.tombant && { ...m.tombant, ...(m.tombant.lies ? { lies: m.tombant.lies.map(placer) } : { bord: m.tombant.bord.flatMap((a, q, t) => (q ? [3 * milieu(t[q - 1] / 3, a / 3), a] : [a])) }) },
     ajouts: m.ajouts.map((a) => ({ ...a, pc: anciens.get(a.pc), lies: a.lies.map(placer), contour: a.contour.map(placer) })),
     boutons: m.boutons.map(placer), niveaux: m.niveaux, petits: m.petits, surpiqures: m.surpiqures.map((l) => l.map(placer)),

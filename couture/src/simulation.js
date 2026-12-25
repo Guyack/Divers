@@ -83,6 +83,18 @@ export function creerSimulation(m, corps, tissu) {
         x[b] -= dx * c; x[b + 1] -= dy * c; x[b + 2] -= dz * c;
       }
       for (const i of m.taille) if (x[i + 1] < m.retenue) x[i + 1] = m.retenue;
+      if (m.serre) {
+        const { ids, h: demi, k, rayons } = m.serre, large = depuis ? k : k + 0.4 * Math.max(0, 1 - sim.images / 40), nr = rayons.length - 1; // elle se serre peu à peu
+        for (const i of ids) {
+          const loin = Math.max(0, Math.abs(x[i + 1]) - demi); // au bord, le tissu s'échappe en douceur
+          if (loin > 2.5) continue;
+          const r = Math.hypot(x[i], x[i + 2]), t = (Math.atan2(Math.abs(x[i]), x[i + 2]) / Math.PI) * nr, j = Math.min(nr - 1, Math.floor(t)), R = large * (1 + 0.05 * loin * loin) * (rayons[j] + (rayons[j + 1] - rayons[j]) * (t - j));
+          if (r <= R) continue;
+          const f = 0.6 / (1 + loin); // la ceinture retient ce qu'elle presse
+          x[i] *= R / r; x[i + 2] *= R / r;
+          for (let c = 0; c < 3; c++) x[i + c] -= (x[i + c] - av[i + c]) * f;
+        }
+      }
       for (let i = 0; i < 3 * n; i += 3) {
         for (let q = 0; q < appuis.length; q++) {
           const d = appuis[q](x, i, EPAISSEUR, nor);

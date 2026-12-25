@@ -104,7 +104,7 @@ function etapesDe(patron, tissu) {
   if (long && p.poches === 'couture') sacs();
   if (long && !auPli(p, true)) dire('Fermer le milieu dos', parTete(p) ? `Du cran jusqu’à l’ourlet. Au-dessus, sur ${FENTE_COU} cm, replier et surpiquer les bords.` : `Du cran des hanches ${p.fente ? 'au cran de fente' : 'à l’ourlet'}. Le haut attend la fermeture.`);
   const dos2 = patron.empiecement;
-  if (dos2) dire('Monter l’empiècement', `Prendre le bas du dos entre les deux empiècements, endroit contre endroit, et piquer à ${mg}. Rabattre vers le haut et surpiquer.${dos2.avance ? ' Piquer l’empiècement intérieur sur les devants, puis rabattre celui du dessus, rentré à la marge, et le surpiquer : toutes les coutures sont enfermées.' : ''}`);
+  if (dos2) dire('Monter l’empiècement', `${dos2.pli ? 'Former le pli creux : amener les deux crans du haut du dos l’un contre l’autre au milieu, aplatir le dessous de part et d’autre et bâtir. ' : ''}Prendre le bas du dos entre les deux empiècements, endroit contre endroit, et piquer à ${mg}. Rabattre vers le haut et surpiquer.${dos2.avance ? ' Piquer l’empiècement intérieur sur les devants, puis rabattre celui du dessus, rentré à la marge, et le surpiquer : toutes les coutures sont enfermées.' : ''}`);
   if (!jupe) {
     if (dos2?.avance) dire('Fermer les côtés', `Endroit contre endroit, à ${mg}. Ouvrir les coutures au fer.`);
     else dire(`Fermer les épaules et les côtés${long ? '' : ' du corsage'}`, `Endroit contre endroit, à ${mg}. Ouvrir les coutures au fer.`);
@@ -141,6 +141,7 @@ function etapesDe(patron, tissu) {
   } else dire('Fermer le haut du dos', 'Coudre la bride d’un côté, le bouton de l’autre.');
   if (jupe) dire('Finir la ceinture', 'Plier sur la ligne, fermer les bouts, rabattre l’intérieur à la main ou dans le sillon. Poser le bouton ou l’agrafe.');
   if (devant) dire('Boutonnières et boutons', `${patron.boutons.length} boutonnières verticales au milieu de la patte ${homme ? 'gauche' : 'droite'}, environ tous les ${court(p.vetement) ? '8' : '9'} cm. Un bouton tombe à la taille.${colDebout(p) ? ' Une boutonnière horizontale au pied de col.' : ''}${p.manche === 'poignet' ? ' Une à chaque poignet.' : ''}`);
+  if (patron.lien) dire('Faire la ceinture et les passants', 'Joindre les deux moitiés au milieu dos. Plier dans la longueur, endroit contre endroit, piquer en laissant 10 cm ouverts, couper les angles, retourner, repasser, fermer à la main. Coudre chaque passant en tube et le fixer sur la couture de côté, à cheval sur la taille.');
   if (p.fente) dire('Finir la fente', 'Replier les bords de 4 cm, les fixer, et renforcer le haut par quelques points.');
   dire(manches && !poignets(p) ? 'Faire les ourlets' : 'Faire l’ourlet', p.pan !== 'droit' ? `Égaliser le bas, puis ${p.pan === 'arrondi' ? 'passer un fil de fronce à 0,5 cm du bord dans les arrondis pour les résorber, replier deux fois 0,5 cm au fer et surpiquer.' : 'cranter l’angle des pointes, replier 1 cm et coudre à la main ou surpiquer.'}${manches && !poignets(p) ? ' Aux manches, replier 2,5 cm.' : ''}` : `Laisser pendre une nuit${p.evasement > 20 && p.bas !== 'fronce' ? ', indispensable ici car le biais s’allonge' : ''}. Égaliser, replier ${fmt(p.volant ? Math.min(2, p.ourlet) : p.ourlet)} cm et coudre.${manches && !poignets(p) ? ' Aux manches, replier 2,5 cm.' : ''}`);
   return e;
@@ -221,6 +222,7 @@ function etapesManteau(patron, tissu) {
   } else dire('Finir l’intérieur', 'Border d’un biais les marges et le bord des parementures, puis fixer les parementures aux épaules à la main.');
   dire('Boutonnières et boutons', croise ? `Boutonnières horizontales sur le devant ${dessus}, au bord. Coudre l’autre rang en décor, et un bouton plat à l’intérieur pour tenir le devant du dessous.` : `${patron.boutons.length} boutonnières horizontales sur le devant ${dessus}, partant 0,3 cm au-delà du milieu vers le bord. Coudre les boutons avec une tige de l’épaisseur du tissu.`);
   if (patron.manche.manchette?.length) dire('Boutons des manches', `${patron.manche.manchette.length} petits boutons à chaque bas de manche, le long de la couture dos, cousus en décor à travers le dessus seulement.`);
+  if (patron.lien) dire('Faire la ceinture et les passants', 'Joindre les deux moitiés au milieu dos. Plier dans la longueur, endroit contre endroit, piquer en laissant 10 cm ouverts, couper les angles, retourner, repasser, fermer à la main. Coudre chaque passant en tube et le fixer sur la couture de côté, à cheval sur la taille.');
   dire('Dernier coup de fer', 'À la vapeur avec une pattemouille, sans appuyer. Laisser sécher sur un cintre large.');
   return e;
 }

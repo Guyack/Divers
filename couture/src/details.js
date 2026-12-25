@@ -210,6 +210,15 @@ export function tracerBande(p, devant, dos) {
   };
 }
 
+/** Ceinture à nouer : cousue en tube, taillée en deux moitiés qui se joignent au milieu dos, avec ses passants. */
+export function tracerLien(p) {
+  const h = 5, tour = p.taille + (manteau(p) ? 14 : 5), l = Math.round((tour + (manteau(p) ? 95 : 80)) / 2), m = [p.marge, p.marge, p.marge, p.marge];
+  return { h, tour, pieces: [
+    rectangle(2 * h, l, m, { id: 'lien', titre: 'Ceinture à nouer', consigne: 'Couper 2 fois', droitFil: [[1.5, 6], [1.5, 40]], pliure: [[h, 0], [h, l]], texte: [h - 0.6, 40], vertical: true, notes: [`Finie : ${fmt(2 * l)} × ${h} cm`] }),
+    rectangle(4, h + 2.5, m, { id: 'passant', titre: 'Passant', consigne: 'Couper 2 fois', petit: true, droitFil: [[0.7, 1], [0.7, h + 1.5]], texte: [2.6, h + 1.2], vertical: true }),
+  ] };
+}
+
 /** Bord-côte du bas : plus court que l'ourlet, il se pose en l'étirant. */
 export function tracerBordCote(p, tour) {
   const h = bordCote(p), l = Math.min(tour, Math.max(tour * 0.86, p.hanches * 0.94));

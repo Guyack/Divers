@@ -15,6 +15,7 @@ const STYLES = {
   caban: ['Caban', { boutonnage: 'croise', col: 'tailleur', evasement: 2, poches: 'couture', cassure: 12, fente: 0 }, 38],
   croise: ['Croisé long', { boutonnage: 'croise', col: 'tailleur', evasement: 8, poches: 'rabat', cassure: 8, fente: 30 }, 85],
   trapeze: ['Trapèze', { boutonnage: 'droit', col: 'claudine', evasement: 20, poches: 'plaquees', fente: 0 }, 50],
+  ceinture: ['Ceinturé', { boutonnage: 'croise', col: 'tailleur', evasement: 8, poches: 'couture', cassure: 10, fente: 0, lien: 'nouer' }, 66],
   officier: ['Col officier', { boutonnage: 'croise', col: 'officier', evasement: 6, poches: 'couture', fente: 0 }, 62],
   capuche: ['À capuche', { boutonnage: 'droit', col: 'capuche', evasement: 4, poches: 'plaquees', fente: 0 }, 58],
 };

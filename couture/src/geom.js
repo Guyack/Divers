@@ -137,8 +137,8 @@ export function sansBoucles(contour) {
       if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) < Math.min(a[0], b[0])) continue;
       const o = (u, v, w) => (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]);
       if (o(a, b, c) * o(a, b, d) >= 0 || o(c, d, a) * o(c, d, b) >= 0) continue;
-      const X = croiser(a, unitaire(a, b), c, unitaire(c, d));
-      if (!X) continue;
+      // Deux segments presque confondus se croisent aussi : on place alors le point par les aires.
+      const X = croiser(a, unitaire(a, b), c, unitaire(c, d)) ?? lerp(a, b, o(c, d, a) / (o(c, d, a) - o(c, d, b)));
       const boucle = p.slice(i + 1, j + 1), reste = [...p.slice(0, i + 1), X, ...p.slice(j + 1)];
       p = Math.abs(aire(boucle)) < Math.abs(aire(reste)) ? reste : [X, ...boucle];
       trouve = true;
